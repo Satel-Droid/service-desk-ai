@@ -1,0 +1,32 @@
+{
+  "generated_at": "2026-06-26T15:58:37.990503+00:00",
+  "seed": 42,
+  "total_cases": 360,
+  "archetypes": 20,
+  "perturbation_types": [
+    "baseline",
+    "grammar_errors",
+    "language_mix",
+    "vague_request",
+    "non_addressed",
+    "attachment_image_printed",
+    "attachment_image_handwritten",
+    "attachment_voice",
+    "out_of_kb"
+  ],
+  "perturbation_counts": {
+    "baseline": 40,
+    "grammar_errors": 40,
+    "language_mix": 40,
+    "vague_request": 40,
+    "non_addressed": 40,
+    "attachment_image_printed": 40,
+    "attachment_image_handwritten": 40,
+    "attachment_voice": 40,
+    "out_of_kb": 40
+  },
+  "period_start": "2025-09-03",
+  "period_end": "2026-08-29",
+  "variants_per_perturbation": 2,
+  "methodology": "Параметрическая генерация: 20 архетипов × 9 возмущений × 2 варианта = 360 кейсов. Эталонные метки заданы экспертной разметкой по таксономии service desk."
+}

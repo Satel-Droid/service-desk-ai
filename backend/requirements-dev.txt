@@ -1,0 +1,2 @@
+# Зависимости для разработки (линтер). Тестовые pytest/httpx уже в requirements.txt.
+ruff>=0.6

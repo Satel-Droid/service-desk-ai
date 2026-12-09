@@ -1,0 +1,38 @@
+[
+  {
+    "id": "ext-servicenow-jira",
+    "title": "ServiceNow–Jira: двусторонняя синхронизация (live fetch)",
+    "keywords": ["servicenow", "jira", "webhook", "oauth", "интеграция", "синхронизация", "двусторон"],
+    "source": "external:vendor-docs",
+    "trust_level": "external",
+    "fetch_url": "https://support.atlassian.com/jira-service-management-cloud/docs/integrate-with-servicenow/",
+    "excerpt": "Для двусторонней синхронизации ServiceNow и Jira обычно настраивают OAuth 2.0, inbound/outbound webhooks и маппинг полей incident↔issue. Перед продакшеном проверьте rate limits и идемпотентность callback."
+  },
+  {
+    "id": "ext-mfa-recovery",
+    "title": "Восстановление MFA после смены устройства",
+    "keywords": ["mfa", "totp", "recovery", "смена телефона", "authenticator", "multifactor"],
+    "source": "external:identity-best-practices",
+    "trust_level": "external",
+    "fetch_url": "https://learn.microsoft.com/en-us/entra/identity/authentication/concept-mfa-howitworks",
+    "excerpt": "При смене телефона сбросьте привязку MFA в IdM, выдайте временный bypass-код с ограниченным TTL и потребуйте повторную регистрацию фактора при первом входе."
+  },
+  {
+    "id": "ext-vpn-branch",
+    "title": "Диагностика VPN для филиала",
+    "keywords": ["vpn", "branch", "tunnel", "1c", "филиал", "remote access"],
+    "source": "external:network-runbook",
+    "trust_level": "external",
+    "fetch_url": "https://learn.microsoft.com/en-us/windows-server/remote/remote-access/remote-access",
+    "excerpt": "Проверьте доступность VPN-шлюза, сертификаты, split-tunnel политику и маршруты к 1С. При массовом отказе эскалируйте на сетевых администраторов и зафиксируйте затронутых пользователей."
+  },
+  {
+    "id": "ext-phishing-response",
+    "title": "Первичная реакция на фишинг",
+    "keywords": ["phishing", "фишинг", "soc", "email", "безопасность", "malware"],
+    "source": "external:security-playbook",
+    "trust_level": "external",
+    "fetch_url": "https://owasp.org/www-community/attacks/Phishing",
+    "excerpt": "Изолируйте подозрительное письмо, не переходите по ссылкам, соберите заголовки Message-ID и эскалируйте в ИБ. При массовой рассылке включите блокировку домена отправителя."
+  }
+]

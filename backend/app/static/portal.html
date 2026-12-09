@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Helix Service AI Portal</title>
+  <meta name="description" content="Публичный портал пользователя сервис-деска." />
+  <script>
+    /* Apply portal theme before first paint to avoid flash (key: helix-portal-theme). */
+    (function () {
+      try {
+        var t = localStorage.getItem('helix-portal-theme');
+        if (t !== 'dark' && t !== 'light') t = 'light';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (_) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    })();
+  </script>
+  <style>
+    /* Portal theme tokens — light default; dark via data-theme on <html> (localStorage: helix-portal-theme) */
+    :root, :root[data-theme="light"] {
+      --bg: #edf3fb;
+      --bg-top: #f6f9fd;
+      --panel: rgba(255, 255, 255, 0.86);
+      --panel-strong: #ffffff;
+      --line: rgba(24, 52, 84, 0.12);
+      --ink: #16304b;
+      --muted: #5f7389;
+      --accent: #1d6fd1;
+      --accent-2: #1a9b88;
+      --danger: #b24545;
+      --shadow: 0 24px 60px rgba(31, 57, 88, 0.12);
+      --input-bg: #fff;
+      --input-border: rgba(20, 52, 84, 0.14);
+      --ticket-bg: rgba(255, 255, 255, 0.92);
+      --list-item-bg: rgba(255, 255, 255, 0.86);
+      --empty-bg: rgba(255, 255, 255, 0.5);
+      --secondary-bg: rgba(29, 111, 209, 0.08);
+      --badge-bg: rgba(22, 48, 75, 0.06);
+      --badge-open-bg: rgba(29, 111, 209, 0.10);
+      --badge-done-bg: rgba(26, 155, 136, 0.12);
+      --badge-done-ink: #0a6f60;
+      --status-chip-bg: rgba(29, 111, 209, 0.08);
+      --success-bg: rgba(26, 155, 136, 0.12);
+      --success-ink: #0a6f60;
+      --radial-a: rgba(29, 111, 209, 0.18);
+      --radial-b: rgba(26, 155, 136, 0.14);
+    }
+    :root[data-theme="dark"] {
+      --bg: #0f1419;
+      --bg-top: #121820;
+      --panel: rgba(22, 30, 40, 0.92);
+      --panel-strong: #1a2330;
+      --line: rgba(148, 178, 210, 0.16);
+      --ink: #e6eef8;
+      --muted: #9aadc2;
+      --accent: #5b9cf5;
+      --accent-2: #3dbea8;
+      --danger: #e07070;
+      --shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      --input-bg: #121a24;
+      --input-border: rgba(148, 178, 210, 0.22);
+      --ticket-bg: rgba(26, 35, 48, 0.95);
+      --list-item-bg: rgba(26, 35, 48, 0.9);
+      --empty-bg: rgba(18, 26, 36, 0.55);
+      --secondary-bg: rgba(91, 156, 245, 0.14);
+      --badge-bg: rgba(148, 178, 210, 0.12);
+      --badge-open-bg: rgba(91, 156, 245, 0.16);
+      --badge-done-bg: rgba(61, 190, 168, 0.16);
+      --badge-done-ink: #6fd4c2;
+      --status-chip-bg: rgba(91, 156, 245, 0.14);
+      --success-bg: rgba(61, 190, 168, 0.16);
+      --success-ink: #6fd4c2;
+      --radial-a: rgba(91, 156, 245, 0.14);
+      --radial-b: rgba(61, 190, 168, 0.10);
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", "Inter", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at top left, var(--radial-a), transparent 32%),
+        radial-gradient(circle at right 20%, var(--radial-b), transparent 28%),
+        linear-gradient(180deg, var(--bg-top) 0%, var(--bg) 100%);
+    }
+    .portal-shell {
+      width: min(1220px, calc(100vw - 32px));
+      margin: 0 auto;
+      padding: 28px 0 48px;
+    }
+    .hero {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(14px);
+    }
+    .hero-card {
+      padding: 26px 28px;
+      min-height: 210px;
+    }
+    .hero h1 {
+      margin: 12px 0 10px;
+      font-size: clamp(30px, 4vw, 48px);
+      line-height: 1.02;
+      letter-spacing: -0.04em;
+    }
+    .eyebrow {
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .hero p, .muted {
+      color: var(--muted);
+      line-height: 1.55;
+    }
+    .muted a, a[href="/ops"] {
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .muted a:hover, a[href="/ops"]:hover {
+      color: var(--accent-2);
+    }
+    .status-card {
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      justify-content: space-between;
+    }
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: var(--status-chip-bg);
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 600;
+      width: fit-content;
+    }
+    .theme-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background: var(--panel-strong);
+      color: var(--ink);
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+    }
+    .theme-toggle:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .hero-actions {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: 12px;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent-2);
+      box-shadow: 0 0 0 6px rgba(26, 155, 136, 0.14);
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    .sidebar, .workspace {
+      padding: 20px;
+    }
+    .section-title {
+      font-size: 18px;
+      font-weight: 700;
+      margin: 0 0 14px;
+    }
+    .card-stack {
+      display: grid;
+      gap: 14px;
+    }
+    .card {
+      background: var(--panel-strong);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 16px;
+    }
+    .field {
+      display: grid;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    input, textarea, select {
+      width: 100%;
+      border: 1px solid var(--input-border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      font: inherit;
+      color: var(--ink);
+      background: var(--input-bg);
+    }
+    textarea { min-height: 120px; resize: vertical; }
+    .button-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+    button {
+      border: 0;
+      border-radius: 14px;
+      padding: 12px 16px;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .primary {
+      background: linear-gradient(135deg, var(--accent) 0%, #2453cb 100%);
+      color: #fff;
+    }
+    .secondary {
+      background: var(--secondary-bg);
+      color: var(--accent);
+    }
+    .outline {
+      background: transparent;
+      border: 1px solid var(--line);
+      color: var(--ink);
+    }
+    .tickets {
+      display: grid;
+      gap: 12px;
+    }
+    .ticket {
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 16px;
+      background: var(--ticket-bg);
+      color: var(--ink);
+    }
+    .ticket-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: start;
+      margin-bottom: 8px;
+    }
+    .ticket-title {
+      margin: 0;
+      font-size: 18px;
+      line-height: 1.2;
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .badge {
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--badge-bg);
+      color: var(--ink);
+    }
+    .badge.open { background: var(--badge-open-bg); color: var(--accent); }
+    .badge.done { background: var(--badge-done-bg); color: var(--badge-done-ink); }
+    .grid {
+      display: grid;
+      gap: 14px;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    }
+    .detail-block {
+      border-top: 1px solid var(--line);
+      margin-top: 14px;
+      padding-top: 14px;
+    }
+    .detail-block h3 {
+      margin: 0 0 10px;
+      font-size: 15px;
+    }
+    .list {
+      display: grid;
+      gap: 10px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .list-item {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+      background: var(--list-item-bg);
+    }
+    .error {
+      color: var(--danger);
+      font-size: 13px;
+      margin-top: 10px;
+    }
+    .empty {
+      padding: 18px;
+      border-radius: 16px;
+      border: 1px dashed var(--line);
+      color: var(--muted);
+      background: var(--empty-bg);
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .topbar-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    @media (max-width: 940px) {
+      .hero, .layout { grid-template-columns: 1fr; }
+      .portal-shell { width: min(100vw - 20px, 1220px); }
+    }
+  </style>
+</head>
+<body>
+  <div class="portal-shell">
+    <div class="hero-actions">
+      <button type="button" class="theme-toggle" id="portal-theme-toggle" aria-label="Переключить тему">
+        <span id="portal-theme-toggle-label">Тёмная тема</span>
+      </button>
+    </div>
+    <section class="hero">
+      <div class="panel hero-card">
+        <div class="eyebrow">Портал заявителя</div>
+        <h1>Журнал обращений заявителя (пользовательский фокус без отсылок к техническим процессам)</h1>
+        <p>
+          Портал показывает только пользовательский контур: ваши заявки, статусы, публичные комментарии и вложения.
+          Внутренние маршруты, AI-подсказки, технические заметки и служебные артефакты доступны только оператору и администратору.
+        </p>
+      </div>
+      <div class="panel status-card">
+        <div>
+          <div class="status-chip"><span class="dot"></span> Кабинет заявителя</div>
+          <h2 style="margin: 14px 0 8px; font-size: 24px;">Экран авторизованного пользователя работает в среде текущего программного обеспечения с учетом валидации данных по собственным тикетам и ограничения прав заявителя</h2>
+          <div class="muted">Этот экран работает через те же backend-эндпоинты, но получает только безопасные для пользователя данные по собственным обращениям.</div>
+        </div>
+        <div class="muted">Операторская консоль доступна отдельно по адресу <a href="/ops"><strong>/ops</strong></a>.<br>Имитационный эксперимент (BPSO, для операторов и администраторов): <a href="/research-contour" id="portal-experiment-link"><strong>/research-contour</strong></a>.</div>
+      </div>
+    </section>
+
+    <div id="portal-app"></div>
+  </div>
+
+  <script src="/assets/portal.js?v=20260720-ops-links-exp2"></script>
+</body>
+</html>

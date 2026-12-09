@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Helix Service AI</title>
+  <meta name="description" content="Операторская система интеллектуального сервис-деска." />
+  <link rel="stylesheet" href="/assets/styles.css?v=20260719-contrast1" />
+  <script>
+    // Session-wide operator theme before first paint (default: dark).
+    // Uses helix-theme-v2 so old light demo values in helix-theme are ignored.
+    (function () {
+      var KEY = 'helix-theme-v2';
+      var DEFAULT = 'slate-teal';
+      var DARK = { 'slate-teal': 1, 'forest-glass': 1, 'oxide-copper': 1, 'mono-blue': 1 };
+      var KNOWN = { 'slate-teal':1,'forest-glass':1,'oxide-copper':1,'mono-blue':1,'paper-sky':1,'sand-amber':1,'mist-sage':1,'ice-lilac':1 };
+      var t = DEFAULT;
+      try {
+        var s = sessionStorage.getItem(KEY);
+        var l = localStorage.getItem(KEY);
+        if (s && KNOWN[s]) t = s;
+        else if (l && KNOWN[l]) t = l;
+        else t = DEFAULT;
+        sessionStorage.setItem(KEY, t);
+        localStorage.removeItem('helix-theme');
+      } catch (e) {
+        t = DEFAULT;
+      }
+      document.documentElement.setAttribute('data-theme', t);
+      document.documentElement.style.colorScheme = DARK[t] ? 'dark' : 'light';
+    })();
+  </script>
+</head>
+<body>
+  <div class="noise"></div>
+  <div class="ambient ambient-a"></div>
+  <div class="ambient ambient-b"></div>
+  <div class="ambient ambient-c"></div>
+
+  <div class="shell" id="app-shell">
+    <aside class="sidebar glass">
+      <div class="brand-block">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="helixGradient" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#58A6C8" />
+                <stop offset="0.5" stop-color="#3F6EC2" />
+                <stop offset="1" stop-color="#2F8F8A" />
+              </linearGradient>
+            </defs>
+            <path d="M32 8C18.745 8 8 18.745 8 32C8 45.255 18.745 56 32 56C45.255 56 56 45.255 56 32C56 18.745 45.255 8 32 8Z" stroke="url(#helixGradient)" stroke-width="3" opacity="0.7"/>
+            <path d="M21 18.5C28 24.5 36.5 24.5 43 18.5" stroke="url(#helixGradient)" stroke-width="4" stroke-linecap="round"/>
+            <path d="M20 32C28 38 36 38 44 32" stroke="url(#helixGradient)" stroke-width="4" stroke-linecap="round"/>
+            <path d="M21 45.5C28 39.5 36.5 39.5 43 45.5" stroke="url(#helixGradient)" stroke-width="4" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div>
+          <div class="eyebrow">Операторская консоль сервис-деска</div>
+          <div class="brand-title">Helix Service AI</div>
+          <div class="brand-subtitle">Аудируемый мультиагентный триаж</div>
+        </div>
+      </div>
+
+      <div class="sidebar-status panel-soft">
+        <div class="status-line">
+          <span class="status-dot"></span>
+          <span id="mode-label">Проверка API...</span>
+        </div>
+        <div class="sidebar-status-copy">Подключается к текущему FastAPI-релизу и при необходимости работает в локальном резервном контуре.</div>
+      </div>
+
+      <nav class="nav" id="nav-links">
+        <button class="nav-link active" data-route="dashboard"></button>
+        <button class="nav-link" data-route="queue"></button>
+        <button class="nav-link" data-route="create"></button>
+        <button class="nav-link" data-route="knowledge"></button>
+        <button class="nav-link" data-route="lab"></button>
+        <button class="nav-link" data-route="corpus"></button>
+        <button class="nav-link" data-route="analytics"></button>
+        <button class="nav-link" data-route="settings"></button>
+        <button class="nav-link" data-route="metaplanner"></button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="footer-card glass-subtle">
+          <div class="footer-card-title">Критерии готовности контура</div>
+          <ul class="footer-checklist">
+            <li>Приём и триаж заявок работают</li>
+            <li>AI-рекомендации объяснимы</li>
+            <li>Человек сохраняет контроль</li>
+            <li>Есть артефакты для отчётности</li>
+          </ul>
+        </div>
+        <button class="ghost-button full" id="open-palette-button">Открыть палитру команд <span class="kbd">Ctrl K</span></button>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <header class="topbar glass">
+        <div class="topbar-left">
+          <button class="icon-button mobile-menu" id="mobile-menu-toggle" aria-label="Открыть навигацию"></button>
+          <button class="command-trigger" id="command-trigger">
+            <span class="command-icon"></span>
+            <span>Поиск по тикетам, переход по экранам и быстрые действия...</span>
+            <span class="kbd-pair"><span class="kbd">Ctrl</span><span class="kbd">K</span></span>
+          </button>
+        </div>
+        <div class="topbar-right">
+          <div class="status-pill accent" id="api-pill">Рабочий контур</div>
+          <div class="status-pill" id="llm-pill" title="Статус LLM / fallback">LLM: …</div>
+          <div class="status-pill" id="verifier-pill">Верификатор активен</div>
+          <div class="status-pill" id="user-pill">Не авторизован</div>
+          <div class="theme-controls" title="Тема на всю сессию">
+            <button type="button" class="theme-mode-toggle" id="theme-mode-toggle" aria-pressed="true">Тёмная</button>
+            <label class="theme-quick-switch">
+              <select id="theme-quick-select" aria-label="Палитра темы">
+                <option value="slate-teal">Тёмная · Slate Teal</option>
+                <option value="forest-glass">Тёмная · Forest</option>
+                <option value="oxide-copper">Тёмная · Oxide</option>
+                <option value="mono-blue">Тёмная · Mono Blue</option>
+                <option value="paper-sky">Светлая · Paper</option>
+                <option value="sand-amber">Светлая · Sand</option>
+                <option value="mist-sage">Светлая · Mist</option>
+                <option value="ice-lilac">Светлая · Ice</option>
+              </select>
+            </label>
+          </div>
+          <button class="ghost-button small" id="logout-button" hidden>Выход</button>
+          <button class="primary-button" data-route-jump="create">+ Новый тикет</button>
+        </div>
+      </header>
+
+      <section class="hero-banner glass">
+        <div class="hero-copy">
+          <div class="hero-chip">Рабочая операторская версия</div>
+          <h1>Интеллектуальный сервис-деск с контролируемым AI-триажем.</h1>
+          <p>
+            Операторское рабочее место объединяет триаж, SLA-риск, контроль человека в контуре и исследовательские
+            артефакты без разрыва между ежедневной работой и отчётностью.
+          </p>
+        </div>
+        <div class="hero-metrics">
+          <div class="hero-orb">
+            <div class="orb-ring"></div>
+            <div class="orb-core">
+              <div class="orb-value" id="hero-confidence">—</div>
+              <div class="orb-label">средняя уверенность AI</div>
+            </div>
+          </div>
+          <div class="hero-caption">
+            Каждая рекомендация сопровождается AI-объяснением с обоснованием, а также ручным подтверждением
+          </div>
+        </div>
+      </section>
+
+      <section class="view-container" id="view-container">
+      </section>
+    </main>
+  </div>
+
+  <div class="drawer-backdrop" id="drawer-backdrop"></div>
+
+  <div class="modal-backdrop" id="palette-backdrop" hidden>
+    <div class="command-palette glass-xl" role="dialog" aria-modal="true" aria-labelledby="command-title">
+      <div class="command-header">
+        <div>
+          <div class="eyebrow">Быстрая навигация и действия</div>
+          <div class="command-title" id="command-title">Палитра команд</div>
+        </div>
+        <button class="icon-button close-button" id="close-palette-button" aria-label="Закрыть палитру команд"></button>
+      </div>
+      <label class="command-search-label">
+        <span class="visually-hidden">Поиск команд</span>
+        <input type="text" id="palette-input" class="command-input" placeholder="Введите экран, тикет или действие..." autocomplete="off" />
+      </label>
+      <div class="command-groups" id="palette-results"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="auth-backdrop" hidden>
+    <div class="auth-modal glass-xl" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+      <div>
+        <div class="eyebrow">Авторизация</div>
+        <div class="command-title" id="auth-title">Вход в операторский контур</div>
+        <p class="card-subtitle" style="margin-top: 8px;">
+          Введите учетные данные. Права доступа определяются ролью пользователя.
+        </p>
+      </div>
+      <form id="auth-form" class="auth-form">
+        <label class="field-label" for="auth-username">Логин</label>
+        <input id="auth-username" name="username" class="command-input" type="text" autocomplete="username" required />
+        <label class="field-label" for="auth-password">Пароль</label>
+        <input id="auth-password" name="password" class="command-input" type="password" autocomplete="current-password" required />
+        <p id="auth-error" class="auth-error" hidden></p>
+        <button id="auth-submit" type="submit" class="primary-button">Войти</button>
+        <div class="auth-hint">
+          <div class="auth-hint-title">Обратитесь к администратору системы для получения учётных данных.</div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast-layer" id="toast-layer"></div>
+
+  <script src="/assets/app.js?v=20260726-hero-acc"></script>
+</body>
+</html>
+
+

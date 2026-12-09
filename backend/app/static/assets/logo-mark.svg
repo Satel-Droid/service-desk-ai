@@ -1,0 +1,14 @@
+<svg width="128" height="128" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="helixGradientFile" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7CFEF0" />
+      <stop offset="0.5" stop-color="#6CA8FF" />
+      <stop offset="1" stop-color="#B57BFF" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="18" fill="#0B1020" stroke="rgba(255,255,255,0.12)"/>
+  <path d="M32 8C18.745 8 8 18.745 8 32C8 45.255 18.745 56 32 56C45.255 56 56 45.255 56 32C56 18.745 45.255 8 32 8Z" stroke="url(#helixGradientFile)" stroke-width="3" opacity="0.7"/>
+  <path d="M21 18.5C28 24.5 36.5 24.5 43 18.5" stroke="url(#helixGradientFile)" stroke-width="4" stroke-linecap="round"/>
+  <path d="M20 32C28 38 36 38 44 32" stroke="url(#helixGradientFile)" stroke-width="4" stroke-linecap="round"/>
+  <path d="M21 45.5C28 39.5 36.5 39.5 43 45.5" stroke="url(#helixGradientFile)" stroke-width="4" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>MetaPlanner</title>
+  <link rel="stylesheet" href="/assets/metaplanner/assets/styles.css?v=20260405-metaplanner-light1">
+  <script defer src="/assets/metaplanner/assets/app.js?v=20260405-metaplanner-light1"></script>
+</head>
+<body data-page="dashboard">
+  <div class="page-shell">
+    <header class="page-header">
+      <a class="brand" href="/metaplanner">
+        <span class="brand-mark"></span>
+        <span class="brand-copy">
+          <span class="brand-eyebrow">Service Desk AI</span>
+          <strong>MetaPlanner</strong>
+        </span>
+      </a>
+      <nav class="top-nav">
+        <a class="nav-link" data-nav="dashboard" href="/metaplanner">Обзор</a>
+        <a class="nav-link" data-nav="designer" href="/metaplanner/plan-designer">Конструктор</a>
+        <a class="nav-link" data-nav="lab" href="/metaplanner/scenario-lab">Сценарная лаборатория</a>
+        <a class="nav-link" data-nav="research" href="/research-contour">Исследовательский контур</a>
+      </nav>
+      <div class="header-actions">
+        <span class="status-chip" id="user-chip">Оператор</span>
+        <span class="status-chip" id="engine-chip">Hybrid BPSO</span>
+        <button class="button secondary" id="logout-button" hidden>Выход</button>
+        <a class="button ghost" href="/">Операторский контур</a>
+      </div>
+    </header>
+    <main id="page-root" class="page-root"></main>
+  </div>
+  <div id="global-status" class="global-status" hidden></div>
+  <div id="auth-backdrop" class="modal-backdrop" hidden>
+    <div class="auth-modal">
+      <div>
+        <div class="eyebrow">Авторизация</div>
+        <div class="command-title" id="auth-title">Вход в MetaPlanner</div>
+        <p class="section-note" style="margin-top:8px;">
+          Требуется учетная запись с ролью operator или admin.
+        </p>
+      </div>
+      <form id="auth-form" class="auth-form">
+        <label class="field-label" for="auth-username">Логин</label>
+        <input id="auth-username" name="username" type="text" autocomplete="username" required />
+        <label class="field-label" for="auth-password">Пароль</label>
+        <input id="auth-password" name="password" type="password" autocomplete="current-password" required />
+        <p id="auth-error" class="auth-error" hidden></p>
+        <button id="auth-submit" type="submit" class="button">Войти</button>
+        <div class="auth-hint">
+          <div class="auth-hint-title">Демо-учётные записи</div>
+          <div class="auth-hint-row"><strong>operator</strong> / пароль из DEMO_OPERATOR_PASSWORD (.env)</div>
+          <div class="auth-hint-row"><strong>admin</strong> / пароль из DEMO_ADMIN_PASSWORD (.env)</div>
+          <div class="auth-hint-row"><strong>requester</strong> / пароль из DEMO_REQUESTER_PASSWORD (.env)</div>
+        </div>
+      </form>
+    </div>
+  </div>
+</body>
+</html>
+

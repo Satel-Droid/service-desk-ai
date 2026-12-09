@@ -1,0 +1,9 @@
+# Единые окончания строк: LF в репозитории и в рабочей копии.
+# ВАЖНО: app/metaplanner/optimize.py сверяется по sha256 (research_contour) —
+# при CRLF проверка verify и parity-тест упадут.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.png binary
+*.jpg binary
+*.webp binary
+*.svg text eol=lf

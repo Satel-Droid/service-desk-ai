@@ -1,0 +1,31 @@
+from app.knowledge.service import (
+    ensure_seed_corpus,
+    ingest_uploaded_document,
+    ingest_url_document,
+    knowledge_dialog,
+    knowledge_status,
+    list_knowledge_categories,
+    list_knowledge_documents,
+    list_knowledge_sources,
+    reindex_knowledge_embeddings,
+    search_knowledge,
+    sync_knowledge_source,
+    ticket_knowledge_pack,
+    upsert_knowledge_source,
+)
+
+__all__ = [
+    'ensure_seed_corpus',
+    'ingest_uploaded_document',
+    'ingest_url_document',
+    'knowledge_dialog',
+    'knowledge_status',
+    'list_knowledge_categories',
+    'list_knowledge_documents',
+    'list_knowledge_sources',
+    'reindex_knowledge_embeddings',
+    'search_knowledge',
+    'sync_knowledge_source',
+    'ticket_knowledge_pack',
+    'upsert_knowledge_source',
+]

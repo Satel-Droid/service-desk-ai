@@ -1,0 +1,27 @@
+# Docker Compose для Proactive Service Desk AI.
+# Перед запуском: cp .env.example .env (или scripts/setup.sh) и задайте пароли/ключи.
+# Сервис слушает только 127.0.0.1:${PROXY_PORT}; наружу его публикует nginx (deploy/nginx/).
+services:
+  api:
+    build: .
+    image: service-desk-ai:latest
+    container_name: service_desk_ai
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: sqlite:///./data/service_desk.db
+      APP_HOST: 0.0.0.0
+      APP_PORT: 8000
+    ports:
+      - "127.0.0.1:${PROXY_PORT:-18081}:8000"
+    volumes:
+      - ./data:/app/data                     # БД SQLite, загрузки, журнал исследовательского контура
+      - ./research_runs:/app/research_runs   # результаты исследовательских прогонов
+      - ./access.dat:/app/access.dat:ro      # необязательный файл с ключом LLM (scripts/setup создаёт пустой)
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=5)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

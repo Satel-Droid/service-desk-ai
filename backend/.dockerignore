@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+access.dat
+data/
+research_runs/
+simulation_runs/
+metaplanner/
+artifacts/
+tests/
+.venv/
+venv/
+**/__pycache__/
+*.db
+*.sqlite*
+.pytest_cache/
+.ruff_cache/

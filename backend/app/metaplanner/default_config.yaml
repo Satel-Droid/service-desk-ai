@@ -1,0 +1,133 @@
+slot_labels:
+  - "08:00-09:00"
+  - "09:00-10:00"
+  - "10:00-11:00"
+  - "11:00-12:00"
+  - "12:00-13:00"
+  - "13:00-14:00"
+  - "14:00-15:00"
+  - "15:00-16:00"
+
+resources:
+  - id: op1
+    name: "Оператор 1"
+    skill_groups: [desktop, account]
+    slot_capacity: 7
+    slot_cost: 6
+  - id: op2
+    name: "Оператор 2"
+    skill_groups: [desktop, network]
+    slot_capacity: 7
+    slot_cost: 6
+  - id: eng1
+    name: "Инженер 1"
+    skill_groups: [network, infra]
+    slot_capacity: 5
+    slot_cost: 8
+  - id: eng2
+    name: "Инженер 2"
+    skill_groups: [infra, account]
+    slot_capacity: 5
+    slot_cost: 8
+  - id: reserve1
+    name: "Резервный специалист"
+    skill_groups: [desktop, network, account, infra]
+    slot_capacity: 4
+    slot_cost: 10
+    reserve_only: true
+
+ticket_classes:
+  - id: desktop
+    name: "Рабочее место"
+    compatible_skills: [desktop]
+    sla_slots: 2
+    ai_capacity: 5
+    ai_quality: 0.86
+    ai_cost_per_ticket: 0.7
+    overflow_cost_per_ticket: 1.6
+    min_human_review_share: 0.10
+    criticality_weight: 1.0
+  - id: account
+    name: "Учетные записи"
+    compatible_skills: [account]
+    sla_slots: 2
+    ai_capacity: 6
+    ai_quality: 0.91
+    ai_cost_per_ticket: 0.5
+    overflow_cost_per_ticket: 1.2
+    min_human_review_share: 0.05
+    criticality_weight: 0.8
+  - id: network
+    name: "Сеть и доступ"
+    compatible_skills: [network]
+    sla_slots: 1
+    ai_capacity: 2
+    ai_quality: 0.63
+    ai_cost_per_ticket: 0.9
+    overflow_cost_per_ticket: 2.5
+    min_human_review_share: 0.35
+    criticality_weight: 1.7
+  - id: infra
+    name: "Серверы и инфраструктура"
+    compatible_skills: [infra]
+    sla_slots: 1
+    ai_capacity: 1
+    ai_quality: 0.54
+    ai_cost_per_ticket: 1.4
+    overflow_cost_per_ticket: 3.5
+    min_human_review_share: 0.60
+    criticality_weight: 2.2
+
+scenarios:
+  - id: normal_day
+    probability: 0.45
+    arrivals_by_class:
+      desktop: [5, 7, 8, 7, 6, 5, 6, 5]
+      account: [3, 4, 5, 5, 4, 4, 4, 3]
+      network: [2, 2, 3, 3, 2, 2, 2, 2]
+      infra:   [1, 1, 1, 1, 1, 1, 1, 1]
+  - id: peak_day
+    probability: 0.25
+    arrivals_by_class:
+      desktop: [8, 10, 12, 10, 9, 8, 8, 7]
+      account: [4, 6, 8, 8, 6, 5, 5, 4]
+      network: [3, 4, 5, 5, 4, 4, 3, 3]
+      infra:   [1, 2, 2, 2, 2, 2, 1, 1]
+  - id: complex_spike
+    probability: 0.18
+    arrivals_by_class:
+      desktop: [4, 5, 6, 5, 5, 4, 4, 4]
+      account: [2, 3, 4, 3, 3, 3, 2, 2]
+      network: [4, 5, 6, 5, 5, 4, 4, 3]
+      infra:   [2, 2, 3, 3, 3, 2, 2, 2]
+  - id: uneven_wave
+    probability: 0.12
+    arrivals_by_class:
+      desktop: [3, 3, 12, 11, 4, 3, 9, 8]
+      account: [2, 2, 5, 5, 2, 2, 4, 4]
+      network: [1, 1, 3, 4, 1, 1, 3, 3]
+      infra:   [1, 1, 2, 2, 1, 1, 1, 1]
+
+weights:
+  sla_viol: 12.0
+  wait: 2.4
+  backlog: 1.6
+  cost: 1.0
+  imbalance: 1.3
+  switch: 0.9
+  ai_risk: 3.6
+
+risk_alpha: 0.90
+lambda_cvar: 0.40
+reserve_capacity_bonus: 4
+overflow_capacity: 7
+backlog_age_cap: 40
+
+bpso:
+  particles: 20
+  iterations: 35
+  inertia: 0.72
+  c1: 1.60
+  c2: 1.70
+  seed: 42
+  local_search_steps: 10

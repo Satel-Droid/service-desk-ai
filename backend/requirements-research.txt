@@ -1,0 +1,4 @@
+# Необязательный extra исследовательского контура: серверная отрисовка PNG (CLI `figures`,
+# GET /api/research-contour/runs/{id}/figure/{name}.png) и experiment/make_figures.py.
+# В Docker-образ по умолчанию не ставится. Основной путь PNG — клиентская кнопка «PNG».
+matplotlib>=3.8

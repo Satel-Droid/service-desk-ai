@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Исследовательский контур MetaPlanner</title>
+  <link rel="stylesheet" href="/assets/metaplanner/assets/styles.css?v=20260405-metaplanner-light1">
+  <link rel="stylesheet" href="/assets/research_contour/assets/styles.css?v=rc-1.0.0">
+  <script defer src="/assets/research_contour/assets/app.js?v=rc-1.0.0"></script>
+</head>
+<body data-page="research">
+  <div class="page-shell rc-shell">
+    <header class="page-header">
+      <a class="brand" href="/research-contour">
+        <span class="brand-mark"></span>
+        <span class="brand-copy">
+          <span class="brand-eyebrow">Service Desk AI</span>
+          <strong>Исследовательский контур MetaPlanner</strong>
+        </span>
+      </a>
+      <nav class="top-nav" aria-label="Разделы">
+        <a class="nav-link" href="/metaplanner">MetaPlanner</a>
+        <a class="nav-link" href="/metaplanner/plan-designer">Конструктор</a>
+        <a class="nav-link" href="/metaplanner/scenario-lab">Сценарная лаборатория</a>
+        <a class="nav-link active" data-nav="research" href="/research-contour" aria-current="page">Исследовательский контур</a>
+      </nav>
+      <div class="header-actions">
+        <span class="status-chip" id="user-chip">—</span>
+        <button class="button secondary" id="logout-button" hidden>Выход</button>
+        <a class="button ghost" href="/ops">Операторский контур</a>
+      </div>
+    </header>
+
+    <div class="rc-subtitle">
+      <p><strong>Воспроизводит эксперимент гл. 4 (табл. 13, рис. Ж.1–Ж.7).</strong> Не путать с AI-лабораторией (корпус triage) и DES.</p>
+      <p class="rc-des-note" id="des-note">Simulation Lab (DES) в <a href="/ops#/lab">AI-лаборатории</a> — другая модель: её политика «hybrid_bpso» — <strong>упрощённая модель</strong>, константа масштаба пропускной способности 0,9, а не запуск роя. Здесь запускается настоящий BPSO модуля MetaPlanner на сценариях нагрузки гл. 4.</p>
+    </div>
+
+    <div class="rc-layout">
+      <aside class="rc-aside" id="rc-aside" aria-label="Параметры эксперимента">
+        <details id="panel-strategies" open>
+          <summary><span><span class="rc-step">1</span>Стратегии</span></summary>
+          <div class="rc-panel-body" id="strategies-body"><div class="rc-hint">Загрузка…</div></div>
+        </details>
+        <details id="panel-params" open>
+          <summary><span><span class="rc-step">2</span>Параметры</span></summary>
+          <div class="rc-panel-body" id="params-body"></div>
+        </details>
+        <details id="panel-workload" open>
+          <summary><span><span class="rc-step">3</span>Нагрузка (гл. 4)</span></summary>
+          <div class="rc-panel-body" id="workload-body"></div>
+        </details>
+        <section class="rc-card" id="panel-run" aria-label="Запуск">
+          <div class="rc-section-title"><span class="rc-step">4</span>Запуск</div>
+          <div class="rc-actions" style="margin-top:10px">
+            <button class="button primary" id="btn-table12" type="button">Воспроизвести таблицу 13</button>
+            <button class="button" id="btn-run" type="button">Запустить</button>
+            <button class="button danger" id="btn-stop" type="button" disabled>Стоп</button>
+          </div>
+          <p class="rc-hint" id="est-text" style="margin-top:10px"></p>
+          <p class="rc-warn-text" id="danger-text" hidden></p>
+          <details style="margin-top:8px" id="howto">
+            <summary style="cursor:pointer;min-height:36px;display:flex;align-items:center">Как воспроизвести</summary>
+            <ol class="rc-steps">
+              <li>Войдите под учётной записью operator или admin, откройте «Исследовательский контур».</li>
+              <li>Нажмите «Воспроизвести таблицу 13» — запускаются жадная, консервативная и гибридная BPSO с параметрами из default_config.yaml (λ = 0,40; seed 42).</li>
+              <li>Дождитесь бейджа «Совпадает с запиской: F = 298,67 (табл. 13)» и откройте вкладку «Сравнение стратегий».</li>
+              <li>Для оценки разброса выберите режим seed «Как в записке» (42, 1…10) и нажмите «Запустить».</li>
+              <li>Экспортируйте ZIP «для приложения к записке» на вкладке «Журнал».</li>
+            </ol>
+            <p class="rc-hint" style="margin-top:6px">CLI-эквивалент (тот же модуль расчёта):</p>
+            <div class="rc-mono" id="cli-cmd">cd backend &amp;&amp; python -m app.research_contour.cli verify</div>
+          </details>
+        </section>
+        <section class="rc-card rc-env" id="panel-env" aria-label="Окружение">
+          <div class="rc-section-title"><span class="rc-step">5</span>Окружение</div>
+          <div id="env-body">—</div>
+        </section>
+      </aside>
+
+      <main class="rc-main" id="rc-main">
+        <section class="rc-card" id="result-head" aria-live="polite">
+          <div class="rc-statusbar" id="statusbar"></div>
+          <div class="rc-summary" id="summary" style="margin-top:12px"></div>
+          <div class="rc-actions" id="result-actions" style="margin-top:12px"></div>
+        </section>
+        <nav class="rc-tabs" role="tablist" id="tabs" aria-label="Графики и таблицы"></nav>
+        <section id="tabpanels"></section>
+      </main>
+    </div>
+  </div>
+
+  <div id="global-status" class="global-status" hidden></div>
+
+  <div id="auth-backdrop" class="modal-backdrop" hidden>
+    <div class="auth-modal">
+      <div>
+        <div class="eyebrow">Авторизация</div>
+        <div class="command-title" id="auth-title">Вход в исследовательский контур</div>
+        <p class="section-note" style="margin-top:8px;">Требуется учётная запись с ролью operator или admin.</p>
+      </div>
+      <form id="auth-form" class="auth-form">
+        <label class="field-label" for="auth-username">Логин</label>
+        <input id="auth-username" name="username" type="text" autocomplete="username" required />
+        <label class="field-label" for="auth-password">Пароль</label>
+        <input id="auth-password" name="password" type="password" autocomplete="current-password" required />
+        <p id="auth-error" class="auth-error" hidden></p>
+        <button id="auth-submit" type="submit" class="button">Войти</button>
+        <div class="auth-hint">
+          <div class="auth-hint-title">Демо-учётные записи</div>
+          <div class="auth-hint-row"><strong>operator</strong> / пароль из DEMO_OPERATOR_PASSWORD (.env)</div>
+          <div class="auth-hint-row"><strong>admin</strong> / пароль из DEMO_ADMIN_PASSWORD (.env)</div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modal-backdrop" class="modal-backdrop" hidden>
+    <div class="rc-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" id="modal">
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,39 @@
+# Секреты и локальная конфигурация
+.env
+.env.*
+!.env.example
+backend/access.dat
+*.pem
+*.key
+id_rsa*
+
+# Данные и результаты прогонов (генерируются)
+backend/data/
+backend/research_runs/
+backend/simulation_runs/
+backend/metaplanner/
+artifacts/
+backend/artifacts/
+backups/
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+backend/test_service_desk.db
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# IDE / ОС
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

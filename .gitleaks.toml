@@ -1,0 +1,21 @@
+# Конфигурация gitleaks: стандартные правила + исключения для заведомых заглушек.
+title = "service-desk-ai gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Плейсхолдеры в шаблонах и тестах (не секреты)"
+regexes = [
+  '''change-me-(requester|operator|admin)''',
+  '''pytest-(requester|operator|admin)-pw''',
+  '''sk-REPLACE_ME''',
+  '''sk-TestKey_123''',
+]
+
+[[allowlists]]
+description = "Имя переменной LLM_ACCESS_DAT_PATH с пустым значением в .env.example (ложное срабатывание generic-api-key)"
+regexTarget = "match"
+regexes = [
+  '''LLM_ACCESS_DAT_PATH=''',
+]

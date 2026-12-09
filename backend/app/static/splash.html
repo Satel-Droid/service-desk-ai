@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Service Request Log</title>
+  <meta name="description" content="Service Request Log — вход в журнал обращений заявителя." />
+  <meta name="theme-color" content="#0b0a12" />
+  <link rel="preload" as="image" href="/assets/splash/service-request-log.webp" type="image/webp" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      background: #0b0a12;
+      color: #fff;
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+      overflow: hidden;
+    }
+    .splash {
+      position: relative;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      isolation: isolate;
+    }
+    /* Размытая подложка: на очень широких/узких экранах нет пустых полос */
+    .splash__backdrop,
+    .splash__image {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .splash__backdrop {
+      object-fit: cover;
+      filter: blur(28px) brightness(0.7) saturate(1.15);
+      transform: scale(1.12);
+      z-index: -3;
+    }
+    /* Основная картинка: целиком, без обрезки смысловой части (монитор в центре) */
+    .splash__image {
+      object-fit: contain;
+      object-position: 50% 50%;
+      z-index: -2;
+    }
+    /* Если соотношение сторон близко к исходному (≈2:1) — заполняем экран целиком */
+    @media (min-aspect-ratio: 3/2) and (max-aspect-ratio: 5/2) {
+      .splash__image { object-fit: cover; }
+    }
+    /* Портрет (телефон): приближаем монитор с надписью, остальное — размытая подложка */
+    @media (max-aspect-ratio: 1/1) {
+      .splash__image {
+        inset: auto;
+        width: 200%;
+        height: auto;
+        left: -54%;
+        top: 50%;
+        transform: translateY(-50%);
+        object-fit: fill;
+        -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14%, #000 86%, transparent 100%);
+        mask-image: linear-gradient(to bottom, transparent 0, #000 14%, #000 86%, transparent 100%);
+      }
+    }
+    .splash::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background:
+        radial-gradient(120% 90% at 50% 40%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.35) 100%),
+        linear-gradient(to top, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0) 28%);
+    }
+    .splash__title {
+      position: absolute;
+      width: 1px; height: 1px;
+      margin: -1px; padding: 0;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    /* Кнопка «Sign in» — скруглённый прямоугольник со светло-зелёной рамкой, как в образце */
+    .signin {
+      position: absolute;
+      right: max(24px, env(safe-area-inset-right));
+      bottom: max(24px, env(safe-area-inset-bottom));
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 132px;
+      min-height: 52px;
+      padding: 12px 30px;
+      border: 2px solid #92d050;
+      border-radius: 14px;
+      background: rgba(10, 12, 20, 0.28);
+      -webkit-backdrop-filter: blur(6px);
+      backdrop-filter: blur(6px);
+      color: #fff;
+      font-size: 18px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      text-decoration: none;
+      box-shadow: 0 0 0 0 rgba(146, 208, 80, 0), 0 6px 22px rgba(0, 0, 0, 0.35);
+      transition: background-color .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .signin:hover {
+      background: #92d050;
+      color: #0b1409;
+      box-shadow: 0 0 22px 2px rgba(146, 208, 80, 0.45), 0 6px 22px rgba(0, 0, 0, 0.35);
+      transform: translateY(-1px);
+    }
+    .signin:active { transform: translateY(0); }
+    .signin:focus-visible {
+      outline: 3px solid #fff;
+      outline-offset: 3px;
+    }
+    @media (max-width: 600px) {
+      .signin {
+        right: max(16px, env(safe-area-inset-right));
+        bottom: max(18px, env(safe-area-inset-bottom));
+        min-width: 116px;
+        min-height: 48px;
+        padding: 10px 24px;
+        font-size: 17px;
+        border-radius: 12px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .signin { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="splash">
+    <h1 class="splash__title">Service Request Log</h1>
+    <img class="splash__backdrop" src="/assets/splash/service-request-log.webp" alt="" aria-hidden="true" />
+    <picture>
+      <source srcset="/assets/splash/service-request-log.webp" type="image/webp" />
+      <img class="splash__image" src="/assets/splash/service-request-log.jpg" alt="Service Request Log" />
+    </picture>
+    <a class="signin" href="/portal" id="splash-signin">Sign in</a>
+  </main>
+</body>
+</html>
