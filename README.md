@@ -60,4 +60,4 @@ scripts/            скрипты управления (bash + PowerShell)
 
 ## Лицензия
 
-MIT (см. [LICENSE](LICENSE)). Лицензия предварительная — требует подтверждения владельцем; см. [PUBLICATION_CHECKLIST.md](PUBLICATION_CHECKLIST.md).
+MIT (см. [LICENSE](LICENSE)).

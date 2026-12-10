@@ -11,7 +11,7 @@
 - Русская вики `docs/wiki/` (обзор, архитектура с диаграммами mermaid, установка, конфигурация, развёртывание, API, BPSO и исследовательский контур, скрипты, тесты, FAQ).
 - Скрипты управления `scripts/` (bash + PowerShell): setup, dev, test, docker, backup, restore, reset-demo, lint, check-secrets.
 - Подробные русские комментарии и docstring ключевых модулей (BPSO, исследовательский контур, AI-анализ, маршруты API).
-- `.env.example` со всеми переменными, `.gitleaks.toml`, `.gitattributes` (LF), `ruff.toml`, `SECURITY.md`, `PUBLICATION_CHECKLIST.md`.
+- `.env.example` со всеми переменными, `.gitleaks.toml`, `.gitattributes` (LF), `ruff.toml`, `SECURITY.md`.
 
 ### Изменено
 - Пароли демо-учёток больше не зашиты в код: задаются переменными `DEMO_REQUESTER_PASSWORD`, `DEMO_OPERATOR_PASSWORD`, `DEMO_ADMIN_PASSWORD`; без пароля учётка не создаётся.
