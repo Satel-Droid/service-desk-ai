@@ -12,12 +12,16 @@ from app.research.generator import load_dataset, load_manifest
 from app.research.service import load_latest_research_run
 
 
-def export_tickets_json() -> dict[str, Any]:
+def export_tickets_json(scope_sql: str | None = None, scope_params: list[Any] | tuple = ()) -> dict[str, Any]:
+    """scope_sql — ограничение контура (alias t), см. repository.ticket_scope_clause."""
+    where = f' WHERE {scope_sql}' if scope_sql else ''
+    sub_scope = f' WHERE ticket_id IN (SELECT t.id FROM tickets t{where})' if scope_sql else ''
+    params = list(scope_params)
     conn = get_connection()
     try:
-        tickets = [dict(row) for row in conn.execute('SELECT * FROM tickets ORDER BY id ASC').fetchall()]
-        suggestions = [dict(row) for row in conn.execute('SELECT * FROM ai_suggestions ORDER BY id ASC').fetchall()]
-        events = [dict(row) for row in conn.execute('SELECT * FROM ticket_events ORDER BY id ASC').fetchall()]
+        tickets = [dict(row) for row in conn.execute(f'SELECT t.* FROM tickets t{where} ORDER BY t.id ASC', params).fetchall()]
+        suggestions = [dict(row) for row in conn.execute(f'SELECT * FROM ai_suggestions{sub_scope} ORDER BY id ASC', params).fetchall()]
+        events = [dict(row) for row in conn.execute(f'SELECT * FROM ticket_events{sub_scope} ORDER BY id ASC', params).fetchall()]
     finally:
         conn.close()
     return {
@@ -33,7 +37,8 @@ def export_tickets_json() -> dict[str, Any]:
     }
 
 
-def export_tickets_csv() -> str:
+def export_tickets_csv(scope_sql: str | None = None, scope_params: list[Any] | tuple = ()) -> str:
+    where = f' WHERE {scope_sql}' if scope_sql else ''
     conn = get_connection()
     try:
         rows = conn.execute(
@@ -43,8 +48,10 @@ def export_tickets_csv() -> str:
                 t.status, t.category, t.priority, t.assigned_group, t.ai_confidence,
                 t.needs_human_review, t.operator_decision, t.created_at, t.updated_at
             FROM tickets t
+            """ + where + """
             ORDER BY t.id ASC
-            """
+            """,
+            list(scope_params),
         ).fetchall()
     finally:
         conn.close()

@@ -101,9 +101,20 @@ sequenceDiagram
 ## Схема данных (SQLite)
 
 Таблицы: `users`, `sessions`, `tickets`, `ai_suggestions`, `ticket_events`, `comments`, `ticket_attachments`,
-`triage_policy_settings`, `triage_policy_history`, а также реестр знаний: `knowledge_sources`, `knowledge_categories`,
+`triage_policy_settings`, `triage_policy_history`, `requester_operator_bindings`, `schema_migrations`, а также реестр знаний: `knowledge_sources`, `knowledge_categories`,
 `knowledge_ingestion_runs`, `knowledge_documents`, `knowledge_chunks`, `knowledge_document_links`.
 Поддерживается только `sqlite:///` (см. `config.resolve_sqlite_path`).
+
+### Контуры сервисных служб
+
+- `tickets.service_operator_id` — контур заявки (учётка «Оператор» выбранной сервисной поддержки);
+- `users.is_total_operator` — «Total operator», видит все контуры;
+- `requester_operator_bindings(requester_id, operator_id)` — какие службы доступны заявителю.
+
+Миграция `db._migrate_service_contours` добавляет колонки и таблицу «на лету», а флаг Total operator для учётки
+`operator` ставит один раз (ключ `service_contours_v1` в `schema_migrations`). Фильтр видимости собран в
+`repository.py` (параметр `viewer` у выборок заявок, статистики и очереди) и применяется всеми ручками `main.py`
+и `metaplanner_service.py`, поэтому чужая заявка недоступна ни на доске, ни через API (`404`).
 
 ## Принципы
 

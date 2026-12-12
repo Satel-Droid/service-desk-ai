@@ -189,27 +189,71 @@ def _ticket_terms(value: str) -> set[str]:
     return {word for word in words if len(word) >= 3}
 
 
+def _row_value(row: Any, key: str, default: Any = None) -> Any:
+    keys = row.keys() if hasattr(row, 'keys') else ()
+    return row[key] if key in keys else default
+
+
 def _serialize_user(row: Any) -> dict[str, Any]:
+    role = row['role']
     return {
         'id': row['id'],
         'username': row['username'],
         'full_name': row['full_name'],
-        'role': row['role'],
+        'role': role,
+        'is_total_operator': bool(role == 'operator' and _row_value(row, 'is_total_operator', 0)),
     }
 
 
 STAFF_ROLES = {'operator', 'admin'}
 PUBLIC_EVENT_TYPES = {'ticket_created', 'status_changed'}
+ROLE_LABELS = {'admin': 'Администратор', 'operator': 'Оператор', 'requester': 'Заявитель'}
+
+
+class ContourError(ValueError):
+    """Нарушение правил контуров сервисных служб (выбор оператора при создании заявки и т.п.)."""
+
+    def __init__(self, message: str, status_code: int = 400) -> None:
+        super().__init__(message)
+        self.status_code = status_code
 
 
 def _is_staff(user: dict[str, Any] | None) -> bool:
     return bool(user and str(user.get('role') or '') in STAFF_ROLES)
 
 
-def _ticket_is_visible_to_user(ticket_row: Any, viewer: dict[str, Any] | None) -> bool:
-    if viewer is None or _is_staff(viewer):
+def is_total_operator(user: dict[str, Any] | None) -> bool:
+    return bool(user and user.get('role') == 'operator' and user.get('is_total_operator'))
+
+
+def sees_all_tickets(viewer: dict[str, Any] | None) -> bool:
+    """None = системный вызов; admin и Total operator видят все контуры."""
+    if viewer is None:
         return True
-    return bool(ticket_row and ticket_row['requester_id'] == viewer['id'])
+    return viewer.get('role') == 'admin' or is_total_operator(viewer)
+
+
+def ticket_scope_clause(viewer: dict[str, Any] | None, alias: str = 't') -> tuple[str | None, list[Any]]:
+    """SQL-ограничение видимости заявок для пользователя (единая точка для всех списков/выгрузок).
+
+    admin / Total operator — без ограничений; оператор сервисной службы — только свой контур;
+    заявитель (и любая иная роль) — только свои заявки.
+    """
+    if sees_all_tickets(viewer):
+        return None, []
+    if viewer.get('role') == 'operator':
+        return f'{alias}.service_operator_id = ?', [viewer['id']]
+    return f'{alias}.requester_id = ?', [viewer['id']]
+
+
+def _ticket_is_visible_to_user(ticket_row: Any, viewer: dict[str, Any] | None) -> bool:
+    if not ticket_row:
+        return False
+    if sees_all_tickets(viewer):
+        return True
+    if viewer.get('role') == 'operator':
+        return _row_value(ticket_row, 'service_operator_id') == viewer['id']
+    return ticket_row['requester_id'] == viewer['id']
 
 
 def _sanitize_attachment_payload(item: dict[str, Any], viewer: dict[str, Any] | None) -> dict[str, Any]:
@@ -243,6 +287,8 @@ def _sanitize_ticket_summary(ticket: dict[str, Any], viewer: dict[str, Any] | No
         'status': ticket.get('status'),
         'category': ticket.get('category'),
         'priority': ticket.get('priority'),
+        'service_operator_id': ticket.get('service_operator_id'),
+        'service_operator_name': ticket.get('service_operator_name'),
         'created_at': ticket.get('created_at'),
         'updated_at': ticket.get('updated_at'),
     }
@@ -374,7 +420,7 @@ def authenticate_user(username: str, password: str) -> dict[str, Any] | None:
     conn = get_connection()
     row = conn.execute(
         """
-        SELECT id, username, full_name, role, password
+        SELECT id, username, full_name, role, is_total_operator, password
         FROM users
         WHERE username = ?
         """,
@@ -418,7 +464,7 @@ def get_user_by_token(token: str) -> dict[str, Any] | None:
     conn = get_connection()
     row = conn.execute(
         """
-        SELECT u.id, u.username, u.full_name, u.role
+        SELECT u.id, u.username, u.full_name, u.role, u.is_total_operator
         FROM sessions s
         JOIN users u ON u.id = s.user_id
         WHERE s.token = ? AND s.expires_at > ?
@@ -688,9 +734,13 @@ def _query_ticket_summary(where: list[str], params: list[Any]) -> list[dict[str,
             t.sla_risk_reason,
             t.operator_decision,
             t.last_ai_run_at,
+            t.service_operator_id,
+            so.full_name AS service_operator_name,
+            so.username AS service_operator_username,
             t.created_at,
             t.updated_at
         FROM tickets t
+        LEFT JOIN users so ON so.id = t.service_operator_id
     """
     if where:
         query += ' WHERE ' + ' AND '.join(where)
@@ -716,9 +766,12 @@ def _ticket_row_by_id(conn, ticket_id: int) -> Any:
         SELECT
             t.*,
             u.full_name AS requester_name,
-            u.role AS requester_role
+            u.role AS requester_role,
+            so.full_name AS service_operator_name,
+            so.username AS service_operator_username
         FROM tickets t
         LEFT JOIN users u ON u.id = t.requester_id
+        LEFT JOIN users so ON so.id = t.service_operator_id
         WHERE t.id = ?
         """,
         (ticket_id,),
@@ -744,9 +797,10 @@ def list_tickets(
     where: list[str] = []
     params: list[Any] = []
 
-    if viewer and not _is_staff(viewer):
-        where.append('t.requester_id = ?')
-        params.append(viewer['id'])
+    scope_sql, scope_params = ticket_scope_clause(viewer)
+    if scope_sql:
+        where.append(scope_sql)
+        params.extend(scope_params)
     if status:
         where.append('t.status = ?')
         params.append(status)
@@ -920,10 +974,16 @@ def get_ticket(ticket_id: int, viewer: dict[str, Any] | None = None) -> dict[str
     return _sanitize_ticket_detail(ticket, viewer)
 
 
-def find_similar_tickets(ticket_id: int, *, limit: int = 3) -> list[dict[str, Any]]:
-    anchor = get_ticket(ticket_id)
+def find_similar_tickets(
+    ticket_id: int,
+    *,
+    limit: int = 3,
+    viewer: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    anchor = get_ticket(ticket_id, viewer=viewer)
     if not anchor:
         return []
+    scope_sql, scope_params = ticket_scope_clause(viewer, alias='tickets')
 
     anchor_terms = _ticket_terms(f"{anchor.get('title', '')} {anchor.get('description', '')}")
     anchor_category = anchor.get('category')
@@ -948,9 +1008,10 @@ def find_similar_tickets(ticket_id: int, *, limit: int = 3) -> list[dict[str, An
             updated_at
         FROM tickets
         WHERE id != ?
+        """ + (f' AND {scope_sql}' if scope_sql else '') + """
         ORDER BY updated_at DESC, id DESC
         """,
-        (ticket_id,),
+        (ticket_id, *scope_params),
     ).fetchall()
     conn.close()
 
@@ -1030,6 +1091,8 @@ def preview_ticket(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def create_ticket(data: dict[str, Any], actor: dict[str, Any]) -> dict[str, Any]:
+    service_operator = resolve_ticket_service_operator(actor, data.get('service_operator_id'))
+    service_operator_id = service_operator['id'] if service_operator else None
     created_at = utc_now_iso()
     base_risk = score_ticket_risk(
         {
@@ -1049,8 +1112,8 @@ def create_ticket(data: dict[str, Any], actor: dict[str, Any]) -> dict[str, Any]
             requester_id, title, description, reporter, department, impacted_users, status,
             asset_id, location, source_channel,
             needs_human_review, sla_due_at, sla_risk_level, sla_risk_reason,
-            operator_decision, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, 1, ?, ?, ?, 'pending', ?, ?)
+            operator_decision, created_at, updated_at, service_operator_id
+        ) VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, 1, ?, ?, ?, 'pending', ?, ?, ?)
         """,
         (
             actor['id'],
@@ -1067,6 +1130,7 @@ def create_ticket(data: dict[str, Any], actor: dict[str, Any]) -> dict[str, Any]
             base_risk['sla_risk_reason'],
             created_at,
             created_at,
+            service_operator_id,
         ),
     ).lastrowid
 
@@ -1075,7 +1139,11 @@ def create_ticket(data: dict[str, Any], actor: dict[str, Any]) -> dict[str, Any]
         ticket_id,
         event_type='ticket_created',
         title='Заявка зарегистрирована',
-        description='Новая заявка поступила в очередь операторов',
+        description=(
+            f"Новая заявка направлена в контур сервисной поддержки «{service_operator['full_name']}»"
+            if service_operator
+            else 'Новая заявка поступила в общую очередь (Total operator / admin)'
+        ),
         actor_name=actor['full_name'],
         actor_role=actor['role'],
         created_at=created_at,
@@ -1149,7 +1217,7 @@ def update_ticket_fields(
 
 
 def update_ticket_status(ticket_id: int, status: str, actor: dict[str, Any]) -> dict[str, Any] | None:
-    current = get_ticket(ticket_id)
+    current = get_ticket(ticket_id, viewer=actor)
     if not current:
         return None
 
@@ -1284,7 +1352,8 @@ def get_attachment(
             a.created_at,
             u.full_name AS uploaded_by_name,
             u.role AS uploaded_by_role,
-            t.requester_id
+            t.requester_id,
+            t.service_operator_id
         FROM ticket_attachments a
         JOIN tickets t ON t.id = a.ticket_id
         LEFT JOIN users u ON u.id = a.uploaded_by_user_id
@@ -1295,7 +1364,7 @@ def get_attachment(
     conn.close()
     if not row:
         return None
-    if viewer and not _is_staff(viewer) and row['requester_id'] != viewer['id']:
+    if viewer and not _ticket_is_visible_to_user(row, viewer):
         return None
     item = {
         **dict(row),
@@ -1394,7 +1463,7 @@ def update_attachment_extraction(
 
 
 def save_ai_analysis(ticket_id: int, payload: dict[str, Any], actor: dict[str, Any]) -> dict[str, Any] | None:
-    current = get_ticket(ticket_id)
+    current = get_ticket(ticket_id, viewer=actor)
     if not current:
         return None
 
@@ -1483,7 +1552,7 @@ def save_ai_analysis(ticket_id: int, payload: dict[str, Any], actor: dict[str, A
 
 
 def apply_ai_decision(ticket_id: int, payload: dict[str, Any], actor: dict[str, Any]) -> dict[str, Any] | None:
-    current = get_ticket(ticket_id)
+    current = get_ticket(ticket_id, viewer=actor)
     if not current:
         return None
 
@@ -1599,6 +1668,7 @@ def get_dashboard_queue(
     date_to: str | None = None,
     reporter: str | None = None,
     extraction: str | None = None,
+    viewer: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     items = list_tickets(
         status=status,
@@ -1613,28 +1683,29 @@ def get_dashboard_queue(
         date_to=date_to,
         reporter=reporter,
         extraction=extraction,
+        viewer=viewer,
     )
     return {'items': items, 'total': len(items)}
 
 
-def get_dashboard_stats() -> dict[str, Any]:
-    conn = get_connection()
-    stats = {
-        'total': conn.execute('SELECT COUNT(*) FROM tickets').fetchone()[0],
-        'new': conn.execute("SELECT COUNT(*) FROM tickets WHERE status = 'new'").fetchone()[0],
-        'triaged': conn.execute("SELECT COUNT(*) FROM tickets WHERE status = 'triaged'").fetchone()[0],
-        'in_progress': conn.execute("SELECT COUNT(*) FROM tickets WHERE status = 'in_progress'").fetchone()[0],
-        'resolved': conn.execute("SELECT COUNT(*) FROM tickets WHERE status = 'resolved'").fetchone()[0],
-        'needs_review': conn.execute(
-            'SELECT COUNT(*) FROM tickets WHERE needs_human_review = 1'
-        ).fetchone()[0],
-        'high_risk': conn.execute(
-            "SELECT COUNT(*) FROM tickets WHERE sla_risk_level IN ('high', 'critical')"
-        ).fetchone()[0],
-        'accepted_ai': conn.execute(
-            "SELECT COUNT(*) FROM tickets WHERE operator_decision = 'accepted'"
-        ).fetchone()[0],
+def get_dashboard_stats(viewer: dict[str, Any] | None = None) -> dict[str, Any]:
+    scope_sql, scope_params = ticket_scope_clause(viewer, alias='t')
+    conditions = {
+        'total': None,
+        'new': "t.status = 'new'",
+        'triaged': "t.status = 'triaged'",
+        'in_progress': "t.status = 'in_progress'",
+        'resolved': "t.status = 'resolved'",
+        'needs_review': 't.needs_human_review = 1',
+        'high_risk': "t.sla_risk_level IN ('high', 'critical')",
+        'accepted_ai': "t.operator_decision = 'accepted'",
     }
+    conn = get_connection()
+    stats: dict[str, Any] = {}
+    for key, condition in conditions.items():
+        where = [c for c in (scope_sql, condition) if c]
+        query = 'SELECT COUNT(*) FROM tickets t' + (' WHERE ' + ' AND '.join(where) if where else '')
+        stats[key] = conn.execute(query, scope_params).fetchone()[0]
     conn.close()
     return stats
 
@@ -1645,34 +1716,171 @@ def get_dashboard_stats() -> dict[str, Any]:
 # These functions are intentionally separate from authenticate_user / create_session
 # to keep auth logic isolated from admin management operations.
 
-def list_users() -> list[dict[str, Any]]:
-    """Return all users without password hashes."""
+USER_SORT_FIELDS = ('username', 'full_name', 'role', 'created_at')
+
+
+def _sort_text(value: Any) -> str:
+    return str(value or '').casefold().replace('ё', 'е')
+
+
+def _user_sort_key(field: str):
+    if field == 'role':
+        return lambda u: (_sort_text(ROLE_LABELS.get(u['role'], u['role'])), _sort_text(u['username']))
+    if field == 'created_at':
+        return lambda u: (str(u.get('created_at') or ''), u['id'])
+    return lambda u: (_sort_text(u.get(field)), _sort_text(u['username']))
+
+
+def _user_payload(row: Any, bindings: dict[int, list[int]]) -> dict[str, Any]:
+    item = dict(row)
+    item['is_total_operator'] = bool(item.get('role') == 'operator' and item.get('is_total_operator'))
+    item['operator_ids'] = bindings.get(item['id'], []) if item.get('role') == 'requester' else []
+    return item
+
+
+def _load_bindings(conn, requester_id: int | None = None) -> dict[int, list[int]]:
+    query = (
+        'SELECT b.requester_id, b.operator_id FROM requester_operator_bindings b '
+        'JOIN users o ON o.id = b.operator_id '
+        "WHERE o.role = 'operator' AND o.is_total_operator = 0"
+    )
+    params: list[Any] = []
+    if requester_id is not None:
+        query += ' AND b.requester_id = ?'
+        params.append(requester_id)
+    result: dict[int, list[int]] = {}
+    for row in conn.execute(query + ' ORDER BY b.operator_id', params).fetchall():
+        result.setdefault(row['requester_id'], []).append(row['operator_id'])
+    return result
+
+
+def list_users(sort: str | None = None, order: str = 'asc') -> list[dict[str, Any]]:
+    """Return all users without password hashes (+ контурные привязки), с сортировкой по колонке."""
     conn = get_connection()
     rows = conn.execute(
-        'SELECT id, username, full_name, role, created_at FROM users ORDER BY id'
+        'SELECT id, username, full_name, role, is_total_operator, created_at FROM users ORDER BY id'
     ).fetchall()
+    bindings = _load_bindings(conn)
     conn.close()
-    return [dict(row) for row in rows]
+    items = [_user_payload(row, bindings) for row in rows]
+    if sort:
+        if sort not in USER_SORT_FIELDS:
+            raise ValueError(f'Недопустимое поле сортировки: {sort}')
+        items.sort(key=_user_sort_key(sort), reverse=(str(order).lower() == 'desc'))
+    return items
 
 
 def get_user_by_id(user_id: int) -> dict[str, Any] | None:
     conn = get_connection()
     row = conn.execute(
-        'SELECT id, username, full_name, role, created_at FROM users WHERE id = ?',
+        'SELECT id, username, full_name, role, is_total_operator, created_at FROM users WHERE id = ?',
         (user_id,),
     ).fetchone()
+    bindings = _load_bindings(conn, requester_id=user_id) if row else {}
     conn.close()
-    return dict(row) if row else None
+    return _user_payload(row, bindings) if row else None
 
 
-def create_user(username: str, password: str, full_name: str, role: str) -> dict[str, Any]:
+# ── Контуры сервисных служб ──────────────────────────────────────────────────
+
+def list_service_operators() -> list[dict[str, Any]]:
+    """Учётки «Оператор» сервисных служб (без Total operator) — кандидаты в «Сервисная поддержка»."""
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT id, username, full_name FROM users WHERE role = 'operator' AND is_total_operator = 0"
+    ).fetchall()
+    conn.close()
+    items = [dict(row) for row in rows]
+    items.sort(key=lambda u: (_sort_text(u['full_name']), _sort_text(u['username'])))
+    return items
+
+
+def available_service_operators(viewer: dict[str, Any]) -> dict[str, Any]:
+    """Список для выпадающего «Сервисная поддержка».
+
+    Заявитель: назначенные админом операторы; если привязок нет — все операторы сервисных служб.
+    Оператор сервисной службы: только свой контур. admin / Total operator: все сервисные службы.
+    """
+    operators = list_service_operators()
+    role = viewer.get('role')
+    if role == 'operator' and not is_total_operator(viewer):
+        own = [op for op in operators if op['id'] == viewer['id']]
+        return {'items': own, 'bound': True, 'required': True}
+    if role in STAFF_ROLES:
+        return {'items': operators, 'bound': False, 'required': False}
+    conn = get_connection()
+    bound_ids = set(_load_bindings(conn, requester_id=viewer['id']).get(viewer['id'], []))
+    conn.close()
+    if bound_ids:
+        return {'items': [op for op in operators if op['id'] in bound_ids], 'bound': True, 'required': True}
+    return {'items': operators, 'bound': False, 'required': bool(operators)}
+
+
+def resolve_ticket_service_operator(actor: dict[str, Any], requested_id: int | None) -> dict[str, Any] | None:
+    """Определяет контур новой заявки и проверяет, что выбор разрешён пользователю."""
+    available = available_service_operators(actor)
+    allowed = {op['id']: op for op in available['items']}
+    if actor.get('role') == 'operator' and not is_total_operator(actor):
+        # оператор сервисной службы регистрирует заявки только в своём контуре
+        if requested_id not in (None, actor['id']):
+            raise ContourError('Оператор может регистрировать заявки только в своём контуре.', 403)
+        return allowed.get(actor['id']) or {'id': actor['id'], 'full_name': actor['full_name']}
+    if requested_id is None:
+        if available['required']:
+            raise ContourError('Выберите сервисную поддержку, в которую направляется заявка.', 422)
+        return None
+    if requested_id not in allowed:
+        raise ContourError('Выбранная сервисная поддержка недоступна для этой учётной записи.', 403)
+    return allowed[requested_id]
+
+
+def set_requester_operator_bindings(requester_id: int, operator_ids: list[int]) -> dict[str, Any] | None:
+    """Полностью заменяет список назначенных заявителю операторов сервисной поддержки."""
+    user = get_user_by_id(requester_id)
+    if not user:
+        return None
+    if user['role'] != 'requester':
+        raise ContourError('Привязка к операторам доступна только для учёток с ролью «Заявитель».', 400)
+    wanted = sorted({int(op_id) for op_id in operator_ids})
+    valid = {op['id'] for op in list_service_operators()}
+    invalid = [op_id for op_id in wanted if op_id not in valid]
+    if invalid:
+        raise ContourError(f'Не являются операторами сервисных служб: {invalid}', 400)
+    now = utc_now_iso()
+    conn = get_connection()
+    conn.execute('DELETE FROM requester_operator_bindings WHERE requester_id = ?', (requester_id,))
+    conn.executemany(
+        'INSERT INTO requester_operator_bindings (requester_id, operator_id, created_at) VALUES (?, ?, ?)',
+        [(requester_id, op_id, now) for op_id in wanted],
+    )
+    conn.commit()
+    conn.close()
+    return get_user_by_id(requester_id)
+
+
+def _cleanup_bindings_for_role(conn, user_id: int, role: str, total: bool) -> None:
+    if role != 'requester':
+        conn.execute('DELETE FROM requester_operator_bindings WHERE requester_id = ?', (user_id,))
+    if role != 'operator' or total:
+        conn.execute('DELETE FROM requester_operator_bindings WHERE operator_id = ?', (user_id,))
+
+
+def create_user(
+    username: str,
+    password: str,
+    full_name: str,
+    role: str,
+    is_total_operator: bool = False,
+) -> dict[str, Any]:
     """Create a new user. Raises ValueError on duplicate username."""
     hashed = hash_password(password)
+    total_flag = 1 if (role == 'operator' and is_total_operator) else 0
     conn = get_connection()
     try:
         cursor = conn.execute(
-            'INSERT INTO users (username, password, full_name, role, created_at) VALUES (?, ?, ?, ?, ?)',
-            (username, hashed, full_name, role, utc_now_iso()),
+            'INSERT INTO users (username, password, full_name, role, is_total_operator, created_at) '
+            'VALUES (?, ?, ?, ?, ?, ?)',
+            (username, hashed, full_name, role, total_flag, utc_now_iso()),
         )
         user_id = cursor.lastrowid
         conn.commit()
@@ -1692,11 +1900,21 @@ def update_user(
     role: str | None = None,
     password: str | None = None,
     username: str | None = None,
+    is_total_operator: bool | None = None,
 ) -> dict[str, Any] | None:
     """Partial update of a user record. Only provided fields are changed."""
     existing = get_user_by_id(user_id)
     if not existing:
         return None
+
+    new_role = role if role is not None else existing['role']
+    if new_role != 'operator':
+        total_flag = 0
+    elif is_total_operator is not None:
+        total_flag = int(bool(is_total_operator))
+    else:
+        total_flag = int(bool(existing['is_total_operator']))
+    role_changes_total = total_flag != int(bool(existing['is_total_operator']))
 
     fields: list[str] = []
     params: list[Any] = []
@@ -1713,6 +1931,9 @@ def update_user(
     if password is not None:
         fields.append('password = ?')
         params.append(hash_password(password))
+    if role_changes_total:
+        fields.append('is_total_operator = ?')
+        params.append(total_flag)
 
     if not fields:
         return existing
@@ -1724,6 +1945,7 @@ def update_user(
             f'UPDATE users SET {", ".join(fields)} WHERE id = ?',
             params,
         )
+        _cleanup_bindings_for_role(conn, user_id, new_role, bool(total_flag))
         conn.commit()
     except Exception as exc:
         conn.close()

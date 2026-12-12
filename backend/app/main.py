@@ -70,6 +70,7 @@ from app.schemas import (
     KnowledgeSourceUpsertRequest,
     KnowledgeUrlIngestRequest,
     MetaPlannerRunRequest,
+    RequesterOperatorBindingsUpdate,
     TicketCommentCreate,
     TicketCreate,
     TicketDecision,
@@ -166,6 +167,21 @@ def _extract_on_upload(name: str, mime_type: str, content: bytes) -> tuple[str, 
     return extract_on_upload(name, mime_type, content)
 
 
+def _ticket_or_404(ticket_id: int, user: dict) -> dict:
+    """Единая проверка доступа к заявке с учётом контуров сервисных служб.
+
+    Чужой контур отдаётся как 404, чтобы не раскрывать существование заявки.
+    """
+    ticket = repository.get_ticket(ticket_id, viewer=user)
+    if not ticket:
+        raise HTTPException(status_code=404, detail='Ticket not found')
+    return ticket
+
+
+def _contour_http_error(exc: repository.ContourError) -> HTTPException:
+    return HTTPException(status_code=exc.status_code, detail=str(exc))
+
+
 def _knowledge_http_error(exc: Exception) -> HTTPException:
     return HTTPException(status_code=400, detail=str(exc))
 
@@ -249,8 +265,7 @@ def metaplanner_config(
 def metaplanner_latest(
     user: dict = Depends(require_roles('operator', 'admin')),
 ) -> dict:
-    del user
-    return get_latest_or_run()
+    return get_latest_or_run(viewer=user)
 
 
 @app.post('/api/metaplanner/run')
@@ -258,8 +273,7 @@ def metaplanner_run_endpoint(
     payload: MetaPlannerRunRequest,
     user: dict = Depends(require_roles('operator', 'admin')),
 ) -> dict:
-    del user
-    return run_metaplanner(raw_config=payload.config, persist=payload.persist)
+    return run_metaplanner(raw_config=payload.config, persist=payload.persist, viewer=user)
 
 
 
@@ -503,7 +517,16 @@ def list_tickets(
 
 @app.post('/api/tickets')
 def create_ticket(payload: TicketCreate, user: dict = Depends(get_current_user)) -> dict:
-    return repository.create_ticket(payload.model_dump(), user)
+    try:
+        return repository.create_ticket(payload.model_dump(), user)
+    except repository.ContourError as exc:
+        raise _contour_http_error(exc) from exc
+
+
+@app.get('/api/service-operators')
+def service_operators(user: dict = Depends(get_current_user)) -> dict:
+    """Выпадающий список «Сервисная поддержка» для формы новой заявки."""
+    return repository.available_service_operators(user)
 
 
 @app.post('/api/tickets/preview')
@@ -522,10 +545,7 @@ def get_ticket(ticket_id: int, user: dict = Depends(get_current_user)) -> dict:
 
 @app.get('/api/tickets/{ticket_id}/knowledge')
 def get_ticket_knowledge(ticket_id: int, user: dict = Depends(require_roles('operator', 'admin'))) -> dict:
-    del user
-    ticket = repository.get_ticket(ticket_id)
-    if not ticket:
-        raise HTTPException(status_code=404, detail='Ticket not found')
+    ticket = _ticket_or_404(ticket_id, user)
     return ticket_knowledge_pack(ticket, allow_external=True)
 
 
@@ -535,11 +555,8 @@ def get_similar_tickets(
     limit: int = Query(default=3, ge=1, le=10),
     user: dict = Depends(require_roles('operator', 'admin')),
 ) -> dict:
-    del user
-    ticket = repository.get_ticket(ticket_id)
-    if not ticket:
-        raise HTTPException(status_code=404, detail='Ticket not found')
-    items = repository.find_similar_tickets(ticket_id, limit=limit)
+    _ticket_or_404(ticket_id, user)
+    items = repository.find_similar_tickets(ticket_id, limit=limit, viewer=user)
     return {
         'ticket_id': ticket_id,
         'items': items,
@@ -552,9 +569,7 @@ def analyze_ticket(
     ticket_id: int,
     user: dict = Depends(require_roles('operator', 'admin')),
 ) -> dict:
-    ticket = repository.get_ticket(ticket_id)
-    if not ticket:
-        raise HTTPException(status_code=404, detail='Ticket not found')
+    ticket = _ticket_or_404(ticket_id, user)
 
     assessment = run_ai_orchestrator(
         ticket,
@@ -581,6 +596,7 @@ def ticket_decision(
     payload: TicketDecision,
     user: dict = Depends(require_roles('operator', 'admin')),
 ) -> dict:
+    _ticket_or_404(ticket_id, user)
     updated = repository.apply_ai_decision(ticket_id, payload.model_dump(exclude_none=True), user)
     if not updated:
         raise HTTPException(status_code=404, detail='AI suggestion or ticket not found')
@@ -593,6 +609,7 @@ def update_status(
     payload: TicketUpdateStatus,
     user: dict = Depends(require_roles('operator', 'admin')),
 ) -> dict:
+    _ticket_or_404(ticket_id, user)
     updated = repository.update_ticket_status(ticket_id, payload.status, user)
     if not updated:
         raise HTTPException(status_code=404, detail='Ticket not found')
@@ -605,6 +622,7 @@ def add_comment(
     payload: TicketCommentCreate,
     user: dict = Depends(get_current_user),
 ) -> dict:
+    _ticket_or_404(ticket_id, user)
     updated = repository.add_comment(ticket_id, payload.body, payload.visibility, user)
     if not updated:
         raise HTTPException(status_code=404, detail='Ticket not found')
@@ -899,11 +917,11 @@ def export_tickets(
     format: str = Query(default='json', pattern='^(json|csv)$'),
     user: dict = Depends(require_roles('operator', 'admin')),
 ):
-    del user
+    scope_sql, scope_params = repository.ticket_scope_clause(user, alias='t')
     if format == 'csv':
-        payload = export_tickets_csv()
+        payload = export_tickets_csv(scope_sql=scope_sql, scope_params=scope_params)
         return PlainTextResponse(payload, media_type='text/csv; charset=utf-8')
-    return JSONResponse(export_tickets_json())
+    return JSONResponse(export_tickets_json(scope_sql=scope_sql, scope_params=scope_params))
 
 
 @app.get('/api/export/research/latest')
@@ -969,6 +987,7 @@ def apply_ticket_fields(
     user: dict = Depends(require_roles('operator', 'admin')),
 ) -> dict:
     """Apply operator-reviewed fields from convert panel; optionally re-run AI analyze."""
+    _ticket_or_404(ticket_id, user)
     data = {k: v for k, v in payload.model_dump().items() if k != 'run_analyze' and v is not None}
     updated = repository.update_ticket_fields(ticket_id, data, user, source='media_convert')
     if not updated:
@@ -1008,7 +1027,6 @@ def dashboard_queue(
     extraction: str | None = None,
     user: dict = Depends(require_roles('operator', 'admin')),
 ) -> dict:
-    del user
     return repository.get_dashboard_queue(
         status=status,
         q=q,
@@ -1022,19 +1040,18 @@ def dashboard_queue(
         date_to=date_to,
         reporter=reporter,
         extraction=extraction,
+        viewer=user,
     )
 
 
 @app.get('/api/dashboard/stats')
 def dashboard_stats(user: dict = Depends(require_roles('operator', 'admin'))) -> dict:
-    del user
-    return repository.get_dashboard_stats()
+    return repository.get_dashboard_stats(viewer=user)
 
 
 @app.get('/api/stats')
 def stats_alias(user: dict = Depends(require_roles('operator', 'admin'))) -> dict:
-    del user
-    return repository.get_dashboard_stats()
+    return repository.get_dashboard_stats(viewer=user)
 
 
 # ── User management (admin only) ─────────────────────────────────────────────
@@ -1042,23 +1059,61 @@ def stats_alias(user: dict = Depends(require_roles('operator', 'admin'))) -> dic
 
 # ── Администрирование пользователей (только admin) ──
 @app.get('/api/admin/users')
-def list_users(user: dict = Depends(require_roles('admin'))) -> dict:
+def list_users(
+    sort: str | None = Query(default=None, pattern='^(username|full_name|role|created_at)$'),
+    order: str = Query(default='asc', pattern='^(asc|desc)$'),
+    user: dict = Depends(require_roles('admin')),
+) -> dict:
     del user
-    return {'items': repository.list_users()}
+    return {
+        'items': repository.list_users(sort=sort, order=order),
+        'service_operators': repository.list_service_operators(),
+        'sort': sort,
+        'order': order,
+    }
 
 
 @app.post('/api/admin/users')
 def create_user(payload: UserCreate, user: dict = Depends(require_roles('admin'))) -> dict:
     del user
+    if payload.operator_ids and payload.role != 'requester':
+        raise HTTPException(status_code=400, detail='Привязка к операторам доступна только для роли «Заявитель».')
+    if payload.operator_ids:
+        # проверяем привязки до создания учётки, чтобы не оставлять «полусозданного» пользователя
+        valid = {op['id'] for op in repository.list_service_operators()}
+        invalid = sorted(set(payload.operator_ids) - valid)
+        if invalid:
+            raise HTTPException(status_code=400, detail=f'Не являются операторами сервисных служб: {invalid}')
     try:
-        return repository.create_user(
+        created = repository.create_user(
             username=payload.username,
             password=payload.password,
             full_name=payload.full_name,
             role=payload.role,
+            is_total_operator=payload.is_total_operator,
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if payload.operator_ids:
+        created = repository.set_requester_operator_bindings(created['id'], payload.operator_ids)
+    return created
+
+
+@app.put('/api/admin/users/{user_id}/operators')
+def set_user_operator_bindings(
+    user_id: int,
+    payload: RequesterOperatorBindingsUpdate,
+    actor: dict = Depends(require_roles('admin')),
+) -> dict:
+    """Назначить заявителю операторов сервисной поддержки (контуры)."""
+    del actor
+    try:
+        updated = repository.set_requester_operator_bindings(user_id, payload.operator_ids)
+    except repository.ContourError as exc:
+        raise _contour_http_error(exc) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail='Пользователь не найден.')
+    return updated
 
 
 @app.patch('/api/admin/users/{user_id}')
@@ -1077,11 +1132,17 @@ def update_user(
             full_name=payload.full_name,
             role=payload.role,
             password=payload.password,
+            is_total_operator=payload.is_total_operator,
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if not updated:
         raise HTTPException(status_code=404, detail='Пользователь не найден.')
+    if payload.operator_ids is not None and updated['role'] == 'requester':
+        try:
+            updated = repository.set_requester_operator_bindings(user_id, payload.operator_ids)
+        except repository.ContourError as exc:
+            raise _contour_http_error(exc) from exc
     return updated
 
 

@@ -53,7 +53,8 @@ curl -s -X POST $BASE/api/tickets/1/analyze -H "Authorization: Bearer $TOKEN"
 | `GET` | `/api/auth/me` | любой вошедший | текущий пользователь |
 | `POST` | `/api/auth/logout` | любой вошедший | выход |
 | `GET` | `/api/tickets` | любой вошедший | список заявок с фильтрами |
-| `POST` | `/api/tickets` | любой вошедший | создать заявку |
+| `GET` | `/api/service-operators` | любой вошедший | варианты списка «Сервисная поддержка» для формы новой заявки |
+| `POST` | `/api/tickets` | любой вошедший | создать заявку (поле `service_operator_id` — контур) |
 | `POST` | `/api/tickets/preview` | operator, admin | предпросмотр AI по черновику |
 | `GET` | `/api/tickets/{ticket_id}` | любой вошедший | карточка заявки |
 | `GET` | `/api/tickets/{ticket_id}/knowledge` | operator, admin | контекст из БЗ |
@@ -92,13 +93,42 @@ curl -s -X POST $BASE/api/tickets/1/analyze -H "Authorization: Bearer $TOKEN"
 | `GET` | `/api/dashboard/queue` | operator, admin | очередь для дашборда |
 | `GET` | `/api/dashboard/stats` | operator, admin | статистика дашборда |
 | `GET` | `/api/stats` | operator, admin | агрегированная статистика |
-| `GET` | `/api/admin/users` | admin | список пользователей |
+| `GET` | `/api/admin/users` | admin | список пользователей; сортировка `?sort=username\|full_name\|role\|created_at&order=asc\|desc` |
 | `POST` | `/api/admin/users` | admin | создать пользователя |
-| `PATCH` | `/api/admin/users/{user_id}` | admin | изменить пользователя (в т.ч. пароль) |
+| `PATCH` | `/api/admin/users/{user_id}` | admin | изменить пользователя (в т.ч. пароль, `is_total_operator`, `operator_ids`) |
+| `PUT` | `/api/admin/users/{user_id}/operators` | admin | привязать заявителя к операторам служб: `{"operator_ids": [..]}` |
 | `DELETE` | `/api/admin/users/{user_id}` | admin | удалить пользователя |
 
-Заметки: заявитель (`requester`) видит только свои заявки; операторам и администраторам доступны все.
+Заметки: заявитель (`requester`) видит только свои заявки; обычный оператор — только заявки своего контура;
+`Total operator` и `admin` — все заявки (см. ниже).
 Допустимые типы вложений и лимит размера заданы в `app/main.py` (`ALLOWED_ATTACHMENT_SUFFIXES`, `MAX_ATTACHMENT_BYTES`).
+
+## Контуры сервисных служб
+
+Каждая служба (хозяйственная, электро-, сантехслужба и т. п.) — это учётка с ролью `operator`. Заявка относится к
+контуру той службы, которую заявитель выбрал в списке **«Сервисная поддержка»** (`tickets.service_operator_id`).
+
+| Кто | Что видит |
+|---|---|
+| `requester` | только свои заявки; в списке «Сервисная поддержка» — назначенные администратором службы, а без привязок — все обычные операторы |
+| `operator` | только заявки своего контура; чужая заявка в любой ручке отвечает `404`, как несуществующая |
+| `operator` с `is_total_operator = true` («Total operator») | заявки всех контуров и заявки без контура; в список выбора службы не попадает |
+| `admin` | всё; управляет флагом `is_total_operator` и привязками заявителей |
+
+Проверки при создании заявки: без выбранной службы — `422`, служба вне привязок заявителя — `403`.
+`admin` и `Total operator` могут создать заявку в «Общую очередь» (без контура).
+
+Привязки заявителей хранятся в таблице `requester_operator_bindings`:
+
+```http
+PUT /api/admin/users/42/operators
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"operator_ids": [5, 7]}
+```
+
+Пустой список снимает привязки.
 
 ## Исследовательский контур (`/api/research-contour`)
 

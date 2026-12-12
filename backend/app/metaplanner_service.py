@@ -176,9 +176,10 @@ def _sorted_counter(counter: Counter[str]) -> list[dict[str, Any]]:
     ]
 
 
-def _operations_snapshot() -> dict[str, Any]:
-    items = repository.list_tickets()
-    stats = repository.get_dashboard_stats()
+def _operations_snapshot(viewer: dict[str, Any] | None = None) -> dict[str, Any]:
+    # Оперативный срез строится в пределах контура пользователя (admin / Total operator — все контуры)
+    items = repository.list_tickets(viewer=viewer)
+    stats = repository.get_dashboard_stats(viewer=viewer)
     risk_distribution = Counter((item.get('sla_risk_level') or 'unknown') for item in items)
     group_distribution = Counter((item.get('assigned_group') or 'unassigned') for item in items)
     status_distribution = Counter((item.get('status') or 'unknown') for item in items)
@@ -494,12 +495,18 @@ def _explanations_payload(cfg, summary: dict[str, Any], policy: dict[str, Any], 
 
 
 # Сборка ответа UI из результата optimize(): метрики, сравнение, политика, действия, объяснения.
-def _build_payload(config_dict: dict[str, Any], result, *, source: str) -> dict[str, Any]:
+def _build_payload(
+    config_dict: dict[str, Any],
+    result,
+    *,
+    source: str,
+    viewer: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     cfg = load_config_data(config_dict)
     policy = _policy_payload(cfg, result.best_vector)
     comparison = _comparison_payload(cfg, result.best_metrics, result.scenario_metrics)
     hybrid_method = next(item for item in comparison['methods'] if item['id'] == 'hybrid')
-    operations = _operations_snapshot()
+    operations = _operations_snapshot(viewer)
     actions = _actions_payload(hybrid_method['summary'], policy, comparison, operations)
     explanations = _explanations_payload(cfg, hybrid_method['summary'], policy, comparison, operations)
 
@@ -546,11 +553,12 @@ def run_metaplanner(
     *,
     raw_config: dict[str, Any] | None = None,
     persist: bool = True,
+    viewer: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     config_dict = raw_config if raw_config is not None else default_config_dict()
     cfg = load_config_data(config_dict)
     result = optimize(cfg)
-    payload = _build_payload(config_dict, result, source='run')
+    payload = _build_payload(config_dict, result, source='run', viewer=viewer)
 
     if persist:
         out_dir = _artifacts_dir()
@@ -564,10 +572,10 @@ def run_metaplanner(
     return payload
 
 
-def get_latest_or_run() -> dict[str, Any]:
+def get_latest_or_run(viewer: dict[str, Any] | None = None) -> dict[str, Any]:
     latest = load_latest_payload()
     if latest and latest.get('policy') and latest.get('comparison'):
-        latest['operations'] = _operations_snapshot()
+        latest['operations'] = _operations_snapshot(viewer)
         latest['actions'] = _actions_payload(latest['summary'], latest['policy'], latest['comparison'], latest['operations'])
         latest['explanations'] = _explanations_payload(
             load_config_data(latest['config']),
@@ -578,4 +586,4 @@ def get_latest_or_run() -> dict[str, Any]:
         )
         latest['source'] = 'latest'
         return latest
-    return run_metaplanner(persist=True)
+    return run_metaplanner(persist=True, viewer=viewer)

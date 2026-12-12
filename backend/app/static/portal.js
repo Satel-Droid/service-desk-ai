@@ -12,6 +12,8 @@ const state = {
   error: '',
   createSuccess: false,
   newTicketDraft: null,  // null = не сбрасывать, {} = очистить поля формы
+  serviceOperators: [],  // «Сервисная поддержка»: операторы, доступные заявителю (контуры)
+  serviceOperatorsRequired: false,
 };
 
 const app = document.getElementById('portal-app');
@@ -121,11 +123,38 @@ async function bootstrap() {
   try {
     const me = await api('/api/auth/me');
     state.user = me.user;
-    await loadTickets();
+    await Promise.all([loadServiceOperators(), loadTickets()]);
   } catch (error) {
     state.error = error.message;
   }
   render();
+}
+
+async function loadServiceOperators() {
+  try {
+    const payload = await api('/api/service-operators');
+    state.serviceOperators = Array.isArray(payload?.items) ? payload.items : [];
+    state.serviceOperatorsRequired = Boolean(payload?.required);
+  } catch (_) {
+    state.serviceOperators = [];
+    state.serviceOperatorsRequired = false;
+  }
+}
+
+function renderServiceOperatorField() {
+  const items = state.serviceOperators || [];
+  const selected = String(state.newTicketDraft?.service_operator_id ?? (items.length === 1 ? items[0].id : ''));
+  const options = items.map((op) => `<option value="${op.id}" ${String(op.id) === selected ? 'selected' : ''}>${escapeHtml(op.full_name)}</option>`).join('');
+  const required = state.serviceOperatorsRequired && items.length;
+  return `
+    <div class="field">
+      <label for="service-operator-select">Сервисная поддержка</label>
+      <select id="service-operator-select" name="service_operator_id" ${required ? 'required' : ''} ${items.length ? '' : 'disabled'}>
+        <option value="" ${selected ? '' : 'selected'} ${required ? 'disabled' : ''}>${items.length ? 'Выберите сервисную поддержку' : 'Сервисные службы не назначены'}</option>
+        ${options}
+      </select>
+      <div class="muted" style="margin-top:6px;font-size:12px;">Заявка поступит только оператору выбранной сервисной поддержки.</div>
+    </div>`;
 }
 
 async function loadTickets() {
@@ -218,6 +247,7 @@ function renderWorkspace() {
           <div class="card">
             <div class="section-title" style="font-size:16px;">Новая заявка</div>
             <form id="ticket-form">
+              ${renderServiceOperatorField()}
               <div class="field"><label>Заголовок</label><input name="title" required minlength="3" value="${escapeHtml(state.newTicketDraft?.title ?? '')}" /></div>
               <div class="field"><label>Описание</label><textarea name="description" required minlength="10">${escapeHtml(state.newTicketDraft?.description ?? '')}</textarea></div>
               <div class="field"><label>Заявитель</label><input name="reporter" value="${escapeHtml(state.user?.full_name || '')}" required /></div>
@@ -226,6 +256,7 @@ function renderWorkspace() {
               <div class="field"><label>Asset ID</label><input name="asset_id" value="${escapeHtml(state.newTicketDraft?.asset_id ?? '')}" /></div>
               <div class="field"><label>Локация</label><input name="location" value="${escapeHtml(state.newTicketDraft?.location ?? '')}" /></div>
               <div class="button-row"><button class="primary" type="submit">Создать заявку</button></div>
+              ${state.error ? `<div class="error" style="margin-top:10px;">${escapeHtml(state.error)}</div>` : ''}
               ${state.createSuccess ? `<div style="margin-top:10px;padding:10px 14px;border-radius:12px;background:var(--success-bg);color:var(--success-ink);font-weight:600;">✓ Заявка успешно зарегистрирована</div>` : ''}
             </form>
           </div>
@@ -239,7 +270,7 @@ function renderWorkspace() {
                   <div class="ticket-head">
                     <div>
                       <div class="ticket-title">#${item.id} · ${escapeHtml(item.title)}</div>
-                      <div class="muted" style="margin-top:6px;">${escapeHtml(item.department || '')}</div>
+                      <div class="muted" style="margin-top:6px;">${escapeHtml(item.department || '')}${item.service_operator_name ? ` · ${escapeHtml(item.service_operator_name)}` : ''}</div>
                     </div>
                     <span class="badge ${statusClass(item.status)}">${escapeHtml(statusLabel(item.status))}</span>
                   </div>
@@ -287,6 +318,7 @@ function renderTicketDetail(ticket) {
     </div>
     <div class="card">
       <div class="grid">
+        <div><strong>Сервисная поддержка</strong><div class="muted" style="margin-top:6px;">${escapeHtml(ticket.service_operator_name || 'Общая очередь')}</div></div>
         <div><strong>Подразделение</strong><div class="muted" style="margin-top:6px;">${escapeHtml(ticket.department || '—')}</div></div>
         <div><strong>Заявитель</strong><div class="muted" style="margin-top:6px;">${escapeHtml(ticket.reporter || ticket.requester_name || '—')}</div></div>
         <div><strong>Затронуто</strong><div class="muted" style="margin-top:6px;">${escapeHtml(ticket.impacted_users || '1')}</div></div>
@@ -364,6 +396,7 @@ async function handleLogin(event) {
     state.token = payload.token;
     state.user = payload.user;
     localStorage.setItem(PORTAL_AUTH_KEY, state.token);
+    await loadServiceOperators();
     // операторам/админам: общий токен для перехода в /ops и /research-contour без повторного входа
     if (['operator', 'admin'].includes(String(state.user?.role || '').toLowerCase())) {
       try { localStorage.setItem('helix-auth-token', state.token); } catch (_) { /* ignore */ }
@@ -381,6 +414,8 @@ function handleLogout() {
   state.user = null;
   state.tickets = [];
   state.selectedTicketId = null;
+  state.serviceOperators = [];
+  state.newTicketDraft = null;
   localStorage.removeItem(PORTAL_AUTH_KEY);
   render();
 }
@@ -399,6 +434,13 @@ async function handleTicketCreate(event) {
     location: String(form.get('location') || '').trim() || null,
     source_channel: 'portal',
   };
+  const serviceOperatorId = Number(form.get('service_operator_id') || 0);
+  if (serviceOperatorId) payload.service_operator_id = serviceOperatorId;
+  // сохраняем введённое, чтобы при ошибке перерисовка формы не стёрла поля
+  state.newTicketDraft = {
+    title: payload.title, description: payload.description, department: payload.department,
+    asset_id: payload.asset_id || '', location: payload.location || '', service_operator_id: serviceOperatorId || '',
+  };
   try {
     const ticket = await api('/api/tickets', { method: 'POST', body: payload });
     state.tickets = [ticket, ...state.tickets.filter((item) => item.id !== ticket.id)];
@@ -406,8 +448,9 @@ async function handleTicketCreate(event) {
     // Root cause: formEl.reset() before render() was useless because render()
     // recreates the entire DOM. Fix: store cleared values in state so the
     // newly rendered form template picks them up as empty defaults.
-    state.newTicketDraft = { title: '', description: '', department: '', asset_id: '', location: '' };
+    state.newTicketDraft = { title: '', description: '', department: '', asset_id: '', location: '', service_operator_id: serviceOperatorId || '' };
     state.createSuccess = true;
+    state.error = '';
     await loadTicketDetail(ticket.id);
     render();
     setTimeout(() => { state.createSuccess = false; render(); }, 4000);

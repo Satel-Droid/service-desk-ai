@@ -21,7 +21,8 @@ class TicketIntakeBase(BaseModel):
 
 
 class TicketCreate(TicketIntakeBase):
-    pass
+    # Контур: учётка «Оператор» выбранной сервисной поддержки (выпадающий список «Сервисная поддержка»)
+    service_operator_id: int | None = Field(default=None, ge=1)
 
 
 class TicketPreviewRequest(TicketIntakeBase):
@@ -131,6 +132,8 @@ class UserCreate(BaseModel):
     password: str = Field(min_length=6, max_length=120)
     full_name: str = Field(min_length=2, max_length=120)
     role: str = Field(pattern=VALID_ROLES)
+    is_total_operator: bool = False
+    operator_ids: list[int] | None = None
 
 
 class UserUpdate(BaseModel):
@@ -138,3 +141,9 @@ class UserUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=2, max_length=120)
     role: str | None = Field(default=None, pattern=VALID_ROLES)
     password: str | None = Field(default=None, min_length=6, max_length=120)
+    is_total_operator: bool | None = None
+    operator_ids: list[int] | None = None
+
+
+class RequesterOperatorBindingsUpdate(BaseModel):
+    operator_ids: list[int] = Field(default_factory=list)

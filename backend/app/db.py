@@ -716,6 +716,52 @@ def _seed_tickets(conn: sqlite3.Connection) -> None:
             )
 
 
+def _migrate_service_contours(conn: sqlite3.Connection) -> None:
+    """Контуры разграничения сервисных служб (идемпотентная миграция).
+
+    * users.is_total_operator — оператор «Total operator» видит заявки всех контуров;
+    * tickets.service_operator_id — контур заявки (учётка «Оператор» выбранной сервисной поддержки);
+    * requester_operator_bindings — назначенные администратором операторы для заявителя.
+
+    Существующие данные не меняются: у старых заявок контур остаётся пустым (общий пул,
+    видимый Total operator и admin). Флаг Total operator ставится учётке «operator» один раз —
+    дальше им управляет администратор.
+    """
+    ensure_column(conn, 'users', 'is_total_operator', 'INTEGER NOT NULL DEFAULT 0')
+    ensure_column(conn, 'tickets', 'service_operator_id', 'INTEGER REFERENCES users(id) ON DELETE SET NULL')
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS requester_operator_bindings (
+            requester_id INTEGER NOT NULL,
+            operator_id INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (requester_id, operator_id),
+            FOREIGN KEY(requester_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY(operator_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_requester_operator_bindings_operator ON requester_operator_bindings(operator_id);
+        CREATE INDEX IF NOT EXISTS idx_tickets_service_operator_id ON tickets(service_operator_id);
+
+        CREATE TABLE IF NOT EXISTS schema_migrations (
+            key TEXT PRIMARY KEY,
+            applied_at TEXT NOT NULL
+        );
+        """
+    )
+    applied = conn.execute(
+        "SELECT 1 FROM schema_migrations WHERE key = 'service_contours_v1'"
+    ).fetchone()
+    if not applied:
+        conn.execute(
+            "UPDATE users SET is_total_operator = 1 WHERE username = 'operator' AND role = 'operator'"
+        )
+        conn.execute(
+            "INSERT INTO schema_migrations (key, applied_at) VALUES ('service_contours_v1', ?)",
+            (utc_now_iso(),),
+        )
+
+
 def init_db() -> None:
     conn = get_connection()
     _create_tables(conn)
@@ -723,6 +769,7 @@ def init_db() -> None:
     _migrate_knowledge_schema(conn)
     _seed_users(conn)
     _migrate_user_passwords(conn)
+    _migrate_service_contours(conn)
     _seed_policy(conn)
     _seed_policy_history(conn)
     conn.commit()

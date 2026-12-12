@@ -451,6 +451,14 @@ const state = {
     error: '',
     editingId: null,   // user id being edited, null = create mode
     formVisible: false,
+    sortField: '',     // username | full_name | role | created_at
+    sortOrder: 'asc',
+    serviceOperators: [],
+  },
+  serviceOperators: {  // «Сервисная поддержка» (контуры сервисных служб) для формы создания тикета
+    loaded: false,
+    items: [],
+    required: false,
   },
   simulation: {
     loaded: false,
@@ -919,6 +927,10 @@ const api = {
   async listUsers() {
     const response = await this.request('/api/admin/users');
     return this.readJson(response, 'Не удалось загрузить список пользователей');
+  },
+  async listServiceOperators() {
+    const response = await this.request('/api/service-operators');
+    return this.readJson(response, 'Не удалось загрузить список сервисных служб');
   },
   async createUser(payload) {
     const response = await this.request('/api/admin/users', {
@@ -1794,10 +1806,63 @@ async function ensureUsersLoaded(force = false) {
   state.users = { ...state.users, loading: true, error: '' };
   try {
     const payload = await api.listUsers();
-    state.users = { ...state.users, loaded: true, loading: false, items: payload.items || [] };
+    state.users = {
+      ...state.users,
+      loaded: true,
+      loading: false,
+      items: payload.items || [],
+      serviceOperators: payload.service_operators || [],
+    };
   } catch (error) {
     state.users = { ...state.users, loading: false, error: error.message || 'Ошибка загрузки пользователей' };
   }
+}
+
+async function ensureServiceOperatorsLoaded(force = false) {
+  if (state.mode !== 'live' || !state.user) return;
+  if (getRouteObject().name !== 'create') return;
+  if (!force && state.serviceOperators.loaded) return;
+  try {
+    const payload = await api.listServiceOperators();
+    state.serviceOperators = { loaded: true, items: payload.items || [], required: Boolean(payload.required) };
+  } catch (error) {
+    console.error(error);
+    state.serviceOperators = { loaded: true, items: [], required: false };
+  }
+}
+
+function isServiceContourOperator(user = state.user) {
+  return Boolean(user && user.role === 'operator' && !user.is_total_operator);
+}
+
+function renderServiceOperatorSelect() {
+  const items = state.serviceOperators.items || [];
+  if (state.mode !== 'live') return '';
+  if (isServiceContourOperator()) {
+    const own = items[0];
+    return `
+            <div class="field">
+              <label for="draft-service-operator">Сервисная поддержка</label>
+              <div class="select-shell">
+                <select id="draft-service-operator" disabled>
+                  <option selected>${escapeHtml(own?.full_name || state.user.full_name)}</option>
+                </select>
+              </div>
+              <div class="form-hint">Тикет регистрируется в вашем контуре сервисной службы.</div>
+            </div>`;
+  }
+  const current = String(state.draft.service_operator_id || '');
+  return `
+            <div class="field">
+              <label for="draft-service-operator">Сервисная поддержка</label>
+              <div class="select-shell">
+                <select id="draft-service-operator" data-draft-field="service_operator_id">
+                  <option value="" ${current ? '' : 'selected'}>Общая очередь (Total operator / admin)</option>
+                  ${items.map((op) => `<option value="${op.id}" ${String(op.id) === current ? 'selected' : ''}>${escapeHtml(op.full_name)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="form-hint">Тикет увидит только оператор выбранной службы, а также Total operator и admin.</div>
+            </div>`;
 }
 
 async function ensureSimilarLoaded(force = false) {
@@ -2359,7 +2424,7 @@ function renderQueueCard(ticket) {
       <div class="queue-header">
         <div>
           <div class="queue-title">#${ticket.id} · ${escapeHtml(ticket.title)}</div>
-          <div class="queue-meta">${escapeHtml(ticket.department)} · ${Number(ticket.impacted_users)} затронуто</div>
+          <div class="queue-meta">${escapeHtml(ticket.department)} · ${Number(ticket.impacted_users)} затронуто${ticket.service_operator_name ? ` · ${escapeHtml(ticket.service_operator_name)}` : ''}</div>
         </div>
         ${statusPill(ai.priority, priorityClass(ai.priority))}
       </div>
@@ -2493,6 +2558,9 @@ function createPreviewPayload() {
     asset_id: state.draft.asset_id?.trim() || null,
     location: state.draft.location?.trim() || null,
     source_channel: state.draft.source_channel?.trim() || 'portal',
+    ...(Number(state.draft.service_operator_id) > 0 && !isServiceContourOperator()
+      ? { service_operator_id: Number(state.draft.service_operator_id) }
+      : {}),
   };
 }
 
@@ -2661,6 +2729,7 @@ function renderCreate() {
               <label for="draft-location">Площадка / локация</label>
               <div class="input-shell"><input id="draft-location" data-draft-field="location" value="${escapeHtml(state.draft.location || '')}" placeholder="Офис, этаж, зона или филиал" /></div>
             </div>
+            ${renderServiceOperatorSelect()}
             <div class="field">
               <label for="draft-source-channel">Источник обращения</label>
               <div class="select-shell">
@@ -2763,6 +2832,7 @@ function renderTicketDetail(ticket) {
 
           <div class="ticket-meta-grid" style="margin-top:18px;">
             <div class="meta-tile"><div class="meta-label">Заявитель</div><div class="meta-value">${escapeHtml(ticket.reporter)}</div></div>
+            <div class="meta-tile"><div class="meta-label">Сервисная поддержка</div><div class="meta-value">${escapeHtml(ticket.service_operator_name || 'Общая очередь')}</div></div>
             <div class="meta-tile"><div class="meta-label">Создан</div><div class="meta-value">${formatDate(ticket.created_at)}</div></div>
             <div class="meta-tile"><div class="meta-label">Ответственная группа</div><div class="meta-value">${escapeHtml(groupLabel(ai.assigned_group))}</div></div>
             <div class="meta-tile"><div class="meta-label">Категория</div><div class="meta-value">${escapeHtml(categoryLabel(ai.category))}</div></div>
@@ -4110,33 +4180,88 @@ function renderSettings() {
   `;
 }
 
+const USER_SORT_COLUMNS = [
+  ['username', 'Логин'],
+  ['full_name', 'Имя'],
+  ['role', 'Роль'],
+  ['created_at', 'Создан'],
+];
+const USER_ROLE_LABELS = { admin: 'Администратор', operator: 'Оператор', requester: 'Заявитель' };
+
+function sortUsers(items, field, order) {
+  if (!field) return items;
+  const dir = order === 'desc' ? -1 : 1;
+  const text = (value) => String(value || '').toLocaleLowerCase('ru').replaceAll('ё', 'е');
+  const keyOf = (u) => {
+    if (field === 'role') return text(USER_ROLE_LABELS[u.role] || u.role);
+    if (field === 'created_at') return String(u.created_at || '');
+    return text(u[field]);
+  };
+  return [...items].sort((a, b) => {
+    const ka = keyOf(a);
+    const kb = keyOf(b);
+    const primary = field === 'created_at'
+      ? (ka < kb ? -1 : ka > kb ? 1 : 0)
+      : ka.localeCompare(kb, 'ru', { sensitivity: 'base', numeric: true });
+    if (primary) return primary * dir;
+    return text(a.username).localeCompare(text(b.username), 'ru', { numeric: true }) * dir;
+  });
+}
+
+function renderUserSortHeader(field, label) {
+  const users = state.users;
+  const active = users.sortField === field;
+  const arrow = active ? (users.sortOrder === 'desc' ? '▼' : '▲') : '↕';
+  const ariaSort = active ? (users.sortOrder === 'desc' ? 'descending' : 'ascending') : 'none';
+  const title = active && users.sortOrder === 'asc' ? 'Сортировать по убыванию' : 'Сортировать по возрастанию';
+  return `<th aria-sort="${ariaSort}" style="text-align:left;padding:6px 8px;font-weight:600;white-space:nowrap;">
+    <button type="button" data-user-sort="${field}" title="${title}"
+      style="all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;${active ? 'color:var(--accent, inherit);' : ''}">
+      ${label}<span aria-hidden="true" style="font-size:11px;${active ? '' : 'opacity:.45;'}">${arrow}</span>
+    </button>
+  </th>`;
+}
+
+function renderUserContour(u, operatorsById) {
+  if (u.role === 'admin') return '<span style="color:var(--muted);">все контуры</span>';
+  if (u.role === 'operator') {
+    return u.is_total_operator
+      ? '<span style="color:var(--muted);">все контуры (Total operator)</span>'
+      : '<span style="color:var(--muted);">свой контур</span>';
+  }
+  const names = (u.operator_ids || []).map((id) => operatorsById.get(id)?.full_name).filter(Boolean);
+  if (!names.length) return '<span style="color:var(--muted);">не назначены — доступны все службы</span>';
+  return names.map((name) => statusPill(name, 'soft')).join(' ');
+}
+
 function renderUserManagement() {
   const users = state.users;
-  const roleLabel = { admin: 'Администратор', operator: 'Оператор', requester: 'Заявитель' };
+  const roleLabel = USER_ROLE_LABELS;
   const editingUser = users.editingId ? users.items.find((u) => u.id === users.editingId) : null;
+  const operatorsById = new Map((users.serviceOperators || []).map((op) => [op.id, op]));
+  const sortedUsers = sortUsers(users.items, users.sortField, users.sortOrder);
 
   const userRows = users.loading
     ? '<div class="small-copy">Загрузка...</div>'
     : users.error
       ? `<div class="small-copy" style="color:var(--danger)">${escapeHtml(users.error)}</div>`
       : users.items.length
-        ? `<table style="width:100%;border-collapse:collapse;font-size:13px;">
+        ? `<table id="users-table" style="width:100%;border-collapse:collapse;font-size:13px;">
             <thead>
               <tr style="border-bottom:1px solid var(--line);">
-                <th style="text-align:left;padding:6px 8px;font-weight:600;">Логин</th>
-                <th style="text-align:left;padding:6px 8px;font-weight:600;">Имя</th>
-                <th style="text-align:left;padding:6px 8px;font-weight:600;">Роль</th>
-                <th style="text-align:left;padding:6px 8px;font-weight:600;">Создан</th>
+                ${USER_SORT_COLUMNS.map(([field, label]) => renderUserSortHeader(field, label)).join('')}
+                <th style="text-align:left;padding:6px 8px;font-weight:600;">Сервисная поддержка</th>
                 <th style="padding:6px 8px;"></th>
               </tr>
             </thead>
             <tbody>
-              ${users.items.map((u) => `
+              ${sortedUsers.map((u) => `
                 <tr style="border-bottom:1px solid var(--line);">
                   <td style="padding:8px;">${escapeHtml(u.username)}</td>
                   <td style="padding:8px;">${escapeHtml(u.full_name)}</td>
-                  <td style="padding:8px;">${escapeHtml(roleLabel[u.role] || u.role)}</td>
+                  <td style="padding:8px;">${escapeHtml(roleLabel[u.role] || u.role)}${u.is_total_operator ? ' ' + statusPill('Total', 'accent') : ''}</td>
                   <td style="padding:8px;color:var(--muted);">${escapeHtml((u.created_at || '').slice(0, 10))}</td>
+                  <td style="padding:8px;max-width:340px;">${renderUserContour(u, operatorsById)}</td>
                   <td style="padding:8px;white-space:nowrap;">
                     <button class="ghost-button small" data-user-edit="${u.id}" style="margin-right:6px;">Изменить</button>
                     ${u.id !== state.user?.id ? `<button class="ghost-button small" data-user-delete="${u.id}" style="color:var(--danger);">Удалить</button>` : ''}
@@ -4146,6 +4271,14 @@ function renderUserManagement() {
             </tbody>
           </table>`
         : '<div class="small-copy">Пользователей пока нет.</div>';
+
+  const formRole = editingUser?.role || 'requester';
+  const boundIds = new Set(editingUser?.operator_ids || []);
+  const operatorChoices = (users.serviceOperators || []).map((op) => `
+          <label style="display:flex;align-items:center;gap:8px;font-weight:400;">
+            <input type="checkbox" name="operator_ids" value="${op.id}" ${boundIds.has(op.id) ? 'checked' : ''} />
+            <span>${escapeHtml(op.full_name)} <span style="color:var(--muted);">(${escapeHtml(op.username)})</span></span>
+          </label>`).join('');
 
   const formTitle = editingUser ? `Редактировать: ${escapeHtml(editingUser.username)}` : 'Новый пользователь';
   const formHtml = users.formVisible ? `
@@ -4163,10 +4296,23 @@ function renderUserManagement() {
         <label for="user-role">Роль</label>
         <div class="input-shell">
           <select id="user-role" name="role">
-            <option value="requester" ${(editingUser?.role || 'requester') === 'requester' ? 'selected' : ''}>Заявитель</option>
-            <option value="operator" ${editingUser?.role === 'operator' ? 'selected' : ''}>Оператор</option>
-            <option value="admin" ${editingUser?.role === 'admin' ? 'selected' : ''}>Администратор</option>
+            <option value="requester" ${formRole === 'requester' ? 'selected' : ''}>Заявитель</option>
+            <option value="operator" ${formRole === 'operator' ? 'selected' : ''}>Оператор</option>
+            <option value="admin" ${formRole === 'admin' ? 'selected' : ''}>Администратор</option>
           </select>
+        </div>
+      </div>
+      <div class="field" id="user-total-wrap" style="${formRole === 'operator' ? '' : 'display:none;'}">
+        <label style="display:flex;align-items:center;gap:8px;">
+          <input type="checkbox" name="is_total_operator" ${editingUser?.is_total_operator ? 'checked' : ''} />
+          <span>Total operator — видит заявки всех контуров</span>
+        </label>
+      </div>
+      <div class="field" id="user-bindings-wrap" style="${formRole === 'requester' ? '' : 'display:none;'}">
+        <label>Сервисная поддержка (назначенные операторы)</label>
+        <div class="small-copy" style="margin-bottom:6px;">В кабинете заявителя в списке «Сервисная поддержка» будут только отмеченные службы. Если ничего не отмечено — доступны все службы.</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px 16px;">
+          ${operatorChoices || '<div class="small-copy">Операторов сервисных служб пока нет.</div>'}
         </div>
       </div>
       <div class="field">
@@ -4182,15 +4328,15 @@ function renderUserManagement() {
   ` : '';
 
   return `
-    <div class="surface-panel" style="margin-top:24px;">
+    <div class="surface-panel" id="user-management" style="margin-top:24px;">
       <div class="card-title-row">
         <div>
           <div class="card-title">Управление пользователями</div>
-          <div class="card-subtitle">Добавление, изменение и удаление учётных записей заявителей и операторов.</div>
+          <div class="card-subtitle">Учётные записи, контуры сервисных служб и привязка заявителей к операторам. Нажмите на заголовок колонки для сортировки.</div>
         </div>
         <button class="primary-button small" id="user-add-btn" style="white-space:nowrap;">+ Добавить</button>
       </div>
-      <div style="margin-top:14px;">${userRows}</div>
+      <div style="margin-top:14px;overflow-x:auto;">${userRows}</div>
       ${formHtml}
     </div>
   `;
@@ -4545,6 +4691,8 @@ async function handleUserFormSubmit(event) {
   };
   const password = String(form.get('password') || '').trim();
   if (password) payload.password = password;
+  if (payload.role === 'operator') payload.is_total_operator = form.get('is_total_operator') === 'on';
+  if (payload.role === 'requester') payload.operator_ids = form.getAll('operator_ids').map(Number).filter(Boolean);
 
   try {
     if (state.users.editingId) {
@@ -4562,6 +4710,8 @@ async function handleUserFormSubmit(event) {
     }
     state.users.formVisible = false;
     state.users.editingId = null;
+    await ensureUsersLoaded(true);  // обновить привязки/флаги и список операторов сервисных служб
+    state.serviceOperators.loaded = false;
     renderApp();
   } catch (error) {
     if (errorEl) { errorEl.textContent = error.message || 'Ошибка сохранения.'; errorEl.style.display = ''; }
@@ -4701,6 +4851,7 @@ async function refreshLiveData() {
     await ensureResearchLoaded(true);
     await ensureSimulationLoaded(true);
     await ensureUsersLoaded(true);
+    await ensureServiceOperatorsLoaded(true);
     await ensureSimilarLoaded(true);
     await refreshLlmStatus();
     renderApp();
@@ -5415,6 +5566,7 @@ async function handleRouteChange() {
     await ensureResearchLoaded();
     await ensureCorpusLoaded();
     await ensureUsersLoaded();
+    await ensureServiceOperatorsLoaded();
     await ensureSimilarLoaded();
     if (getRouteObject().name === 'create') {
       updateCreatePreviewRegion();
@@ -5593,6 +5745,19 @@ function setupStaticListeners() {
     }
 
     // User management buttons (admin only)
+    const userSortButton = event.target.closest('[data-user-sort]');
+    if (userSortButton) {
+      const field = userSortButton.dataset.userSort;
+      if (state.users.sortField === field) {
+        state.users.sortOrder = state.users.sortOrder === 'asc' ? 'desc' : 'asc';
+      } else {
+        state.users.sortField = field;
+        state.users.sortOrder = 'asc';
+      }
+      renderApp();
+      return;
+    }
+
     const userEditButton = event.target.closest('[data-user-edit]');
     if (userEditButton) {
       state.users.editingId = Number(userEditButton.dataset.userEdit);
@@ -5755,6 +5920,13 @@ function setupStaticListeners() {
   });
 
   document.addEventListener('change', (event) => {
+    if (event.target.id === 'user-role') {
+      const role = event.target.value;
+      const totalWrap = document.getElementById('user-total-wrap');
+      const bindingsWrap = document.getElementById('user-bindings-wrap');
+      if (totalWrap) totalWrap.style.display = role === 'operator' ? '' : 'none';
+      if (bindingsWrap) bindingsWrap.style.display = role === 'requester' ? '' : 'none';
+    }
     const field = event.target.closest('[data-draft-field]');
     if (field && event.target.tagName === 'SELECT') {
       const key = field.dataset.draftField;
